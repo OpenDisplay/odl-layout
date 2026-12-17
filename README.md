@@ -121,6 +121,17 @@ Sizes are `w` / `h` rather than `width` / `height` because many ODL elements alr
 **small**: short side ≤ 300 px (e.g. 400 × 300) · **medium**: ≤ 600 px (e.g. 800 × 480) · **large**: bigger
 (e.g. 1972 × 1404, 1200 × 1600). Plain numbers are always pixels. Text without a `size` uses `md`.
 
+Pixel counts say nothing about how large text is on the wall: 12 px is fine on a 7.5" panel and hard to read on a
+dense 2.9" tag. Pass the display's diagonal to keep tokens readable:
+
+```python
+elements = layout(payload, 296, 128, diagonal_in=2.9)
+```
+
+With `diagonal_in` (inches), text and icon size tokens never resolve below 7 points on that display. On the tag above
+that is 11 px, so `xs` becomes 11 instead of 9. Sizes given as plain numbers stay exactly that many pixels, and
+spacing tokens are not affected. `layout_report()` takes the same argument.
+
 ### Placing a container
 
 A container at the top level of the payload fills the whole canvas. To give it a region instead:
@@ -142,6 +153,36 @@ Containers nested inside other containers are placed by their parent.
 | `border`       | Outline color                                      |
 | `border_width` | Outline thickness (default `1`)                    |
 | `radius`       | Corner radius                                      |
+
+### Layout report
+
+`layout_report()` takes the same arguments as `layout()` and also tells you what the engine worked out. Give a node an
+`id` to find out where it ended up:
+
+```python
+from odl_layout import layout_report
+
+report = layout_report(
+    [{"type": "column", "children": [{"type": "text", "value": "21.5°", "size": "xxl", "id": "temperature"}]}],
+    800,
+    480,
+)
+report.elements  # the same list layout() returns
+report.boxes["temperature"]  # Box(x=0, y=0, w=800, h=...)
+```
+
+| Field       | Notes                                                                                      |
+|-------------|--------------------------------------------------------------------------------------------|
+| `elements`  | The positioned ODL elements, identical to the result of `layout()`                         |
+| `boxes`     | Outer box (`x`, `y`, `w`, `h`) of every placed node with an `id`                          |
+| `overflows` | One entry per row, column or grid whose content did not fit: `node_id`, `container`, `needed` and `available` pixels |
+| `dropped`   | `id` of every node left out of a [fixed grid](#fixed-grids) because it found no room       |
+
+An `id` works on containers and on elements inside them, and is not passed on to the renderer. Hidden nodes are not
+reported. An `id` must be a non-empty string, and using the same one twice raises `LayoutError`.
+
+Overflowing content is still drawn and still logged; the report lets a caller react, for example by leaving something
+out and laying out again.
 
 ---
 
@@ -281,6 +322,7 @@ line up.
 | `children` | —       | Nodes to place in the cells                  |
 | `cols`     | `1`     | Number of columns                            |
 | `gap`      | `0`     | Space between cells, both directions         |
+| `rows`     | —       | Number of rows; makes the grid [fixed](#fixed-grids) |
 
 A child with `span: 2` takes two cells in its row.
 
@@ -324,6 +366,34 @@ A child with `span: 2` takes two cells in its row.
 ```
 
 ![grid example](https://raw.githubusercontent.com/OpenDisplay/odl-layout/main/docs/screenshots/grid.png)
+
+#### Fixed grids
+
+With `rows`, the grid is divided into `cols` × `rows` equal cells that fill its box, whatever the content. A child
+covers a block of cells: `span` columns wide and `row_span` rows tall, including the gaps in between.
+
+```yaml
+- type: grid
+  cols: 4
+  rows: 2
+  gap: sm
+  children:
+    - {type: column, id: weather, span: 2, row_span: 2, children: [...]}
+    - {type: column, id: temperature, children: [...]}
+    - {type: column, id: humidity, children: [...]}
+    - {type: column, id: calendar, span: 2, children: [...]}
+```
+
+Children are placed in the order given. Each takes the first free block at or after the cell where the one before it
+was placed, so nothing moves backwards. A child that finds no free block is left out, and a later, smaller one may
+still fit. Children that were left out are listed by `id` in the `dropped` field of the
+[layout report](#layout-report). A `span` or `row_span` larger than the grid is cut to the grid's size.
+
+`row_span` is only valid in a grid with `rows`.
+
+A fixed grid has no content size of its own. Next to other children in a row or column it takes the space that is left,
+as if it had `grow: 1`; give it `w`, `h` or your own `grow` to change that. If it ends up with no room for its cells,
+all its children are left out and reported as dropped.
 
 ---
 

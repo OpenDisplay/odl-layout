@@ -18,6 +18,7 @@ from odl_renderer.coordinates import coerce_number
 
 from .adapters import Leaves
 from .errors import LayoutError
+from .report import Overflow
 from .units import Box, Scale, coerce_bool, is_auto, resolve_length, resolve_sides
 
 _LOGGER = logging.getLogger(__name__)
@@ -36,12 +37,22 @@ Size = tuple[int, int]
 class Engine:
     """Lays out one payload on one canvas."""
 
-    def __init__(self, width: int, height: int, font_dirs: list[str] | None = None) -> None:
+    def __init__(
+        self,
+        width: int,
+        height: int,
+        font_dirs: list[str] | None = None,
+        diagonal_in: float | None = None,
+    ) -> None:
         if width <= 0 or height <= 0:
             raise LayoutError(f"Invalid canvas size: {width}x{height}")
         self.canvas = Box(0, 0, width, height)
-        self.scale = Scale.for_canvas(width, height)
+        self.scale = Scale.for_canvas(width, height, diagonal_in)
         self.leaves = Leaves(self.canvas, self.scale, FontManager(font_dirs))
+        self.boxes: dict[str, Box] = {}
+        self.overflows: list[Overflow] = []
+        self.dropped: list[str] = []
+        self._ids: set[str] = set()
 
     # -- top level ----------------------------------------------------------
 
@@ -134,6 +145,9 @@ class Engine:
 
         if kind == "grid":
             cols = self._cols(node)
+            if self._rows(node) is not None:
+                # A fixed grid fills the space it is given; its cells do not depend on content.
+                return cw or 0, ch or 0
             col_w = None if cw is None else max(0, (cw - gap * (cols - 1)) // cols)
             rows = self._grid_rows(children, cols)
             row_heights = [
@@ -174,6 +188,7 @@ class Engine:
         measure: Callable[[int, dict[str, Any]], int],
         *,
         shrink: bool,
+        owner: dict[str, Any] | None = None,
     ) -> list[int]:
         """Divide ``avail`` along the main axis: explicit sizes, then content, then ``grow`` weights.
 
@@ -184,6 +199,8 @@ class Engine:
             key: Main-axis size key (``"w"`` or ``"h"``).
             measure: Content size of child ``i`` along the main axis.
             shrink: On overflow, shrink content-sized children proportionally (widths only: text re-wraps).
+            owner: Container being placed. Overflow is recorded on the report only when given, so that
+                measuring a container does not report it a second time.
         """
         free = avail - gap * (len(children) - 1)
         sizes: list[int] = []
@@ -214,11 +231,35 @@ class Engine:
                 sizes = [int(s * factor) if a else s for s, a in zip(sizes, auto)]
             if sum(sizes) > free:
                 _LOGGER.warning("Layout overflow: content needs %spx, %spx available", sum(sizes), free)
+                if owner is not None:
+                    self.overflows.append(Overflow(owner.get("id"), owner["type"], sum(sizes), free))
         return sizes
 
     # -- placement ----------------------------------------------------------
 
+    def _claim_id(self, node: dict[str, Any]) -> str | None:
+        """Validate a node's ``id`` and reserve it, so that no two reported nodes share one."""
+        node_id = node.get("id")
+        if node_id is None:
+            return None
+        if not isinstance(node_id, str) or not node_id:
+            raise LayoutError(f"id must be a non-empty string, got {node_id!r}")
+        if node_id in self._ids:
+            raise LayoutError(f"Duplicate id {node_id!r}")
+        self._ids.add(node_id)
+        return node_id
+
+    def _drop(self, node: dict[str, Any], reason: str) -> None:
+        """Leave a node out of the layout and say so."""
+        node_id = self._claim_id(node)
+        _LOGGER.warning("Layout overflow: %s, leaving out %s", reason, node_id or node.get("type"))
+        if node_id is not None:
+            self.dropped.append(node_id)
+
     def place(self, node: dict[str, Any], box: Box, out: list[dict[str, Any]]) -> None:
+        node_id = self._claim_id(node)
+        if node_id is not None:
+            self.boxes[node_id] = box
         if not _is_container(node):
             if node.get("type") != "spacer":
                 out.append(self.leaves.emit(node, box))
@@ -254,14 +295,26 @@ class Engine:
 
         if horizontal:
             mains = self._allocate(
-                children, main_avail, gap, "w", lambda _, c: self.size(c, main_avail, cross_avail)[0], shrink=True
+                children,
+                main_avail,
+                gap,
+                "w",
+                lambda _, c: self.size(c, main_avail, cross_avail)[0],
+                shrink=True,
+                owner=node,
             )
             crosses = [self._cross_size(c, cross_avail, m, node, horizontal=True) for c, m in zip(children, mains)]
         else:
             # Heights depend on each child's width (text wraps), so measure at the resolved widths.
             crosses = [self._cross_size(c, cross_avail, main_avail, node, horizontal=False) for c in children]
             mains = self._allocate(
-                children, main_avail, gap, "h", lambda i, c: self.size(c, crosses[i], main_avail)[1], shrink=False
+                children,
+                main_avail,
+                gap,
+                "h",
+                lambda i, c: self.size(c, crosses[i], main_avail)[1],
+                shrink=False,
+                owner=node,
             )
 
         used = sum(mains) + gap * (len(children) - 1)
@@ -307,6 +360,10 @@ class Engine:
         cols = self._cols(node)
         gap = self._gap(node)
         col_w = max(0, (content.w - gap * (cols - 1)) // cols)
+        fixed_rows = self._rows(node)
+        if fixed_rows is not None:
+            self._place_fixed_grid(children, content, out, cols, fixed_rows, col_w, gap)
+            return
         rows = self._grid_rows(children, cols)
         heights = [max(self.size(c, _span_w(col_w, gap, span), None)[1] for c, _, span in row) for row in rows]
         # Rows keep their content height; spare space is shared equally so tiles fill the grid.
@@ -315,12 +372,60 @@ class Engine:
             heights = [h + spare // len(rows) + (1 if i < spare % len(rows) else 0) for i, h in enumerate(heights)]
         elif spare < 0:
             _LOGGER.warning("Layout overflow: grid needs %spx more height", -spare)
+            self.overflows.append(Overflow(node.get("id"), "grid", content.h - spare, content.h))
         y = content.y
         for row, row_h in zip(rows, heights):
             for child, col, span in row:
                 x = content.x + col * (col_w + gap)
                 self.place(child, Box(x, y, _span_w(col_w, gap, span), row_h), out)
             y += row_h + gap
+
+    def _place_fixed_grid(
+        self,
+        children: list[dict[str, Any]],
+        content: Box,
+        out: list[dict[str, Any]],
+        cols: int,
+        rows: int,
+        col_w: int,
+        gap: int,
+    ) -> None:
+        """Place children in ``cols`` x ``rows`` equal cells, in payload order.
+
+        Each child takes the first free block of ``span`` x ``row_span`` cells at or after the
+        cell where the previous child was placed, so nothing moves backwards. A child that
+        finds no free block is left out and, if it has an ``id``, reported as dropped; later,
+        smaller children may still fit.
+        """
+        row_h = max(0, (content.h - gap * (rows - 1)) // rows)
+        if col_w <= 0 or row_h <= 0:
+            for child in children:
+                self._drop(child, "grid has no room for its cells")
+            return
+        occupied: set[tuple[int, int]] = set()
+        cursor = 0
+        for child in children:
+            col_span = min(cols, max(1, int(coerce_number(child.get("span", 1), 1))))
+            row_span = min(rows, max(1, int(coerce_number(child.get("row_span", 1), 1))))
+            for index in range(cursor, rows * cols):
+                row, col = divmod(index, cols)
+                if col + col_span > cols or row + row_span > rows:
+                    continue
+                cells = {(row + dr, col + dc) for dr in range(row_span) for dc in range(col_span)}
+                if cells & occupied:
+                    continue
+                occupied |= cells
+                cursor = index
+                box = Box(
+                    content.x + col * (col_w + gap),
+                    content.y + row * (row_h + gap),
+                    _span_w(col_w, gap, col_span),
+                    _span_w(row_h, gap, row_span),
+                )
+                self.place(child, box, out)
+                break
+            else:
+                self._drop(child, "grid has no free cells")
 
     def _place_list(
         self, node: dict[str, Any], items: list[dict[str, Any]], content: Box, out: list[dict[str, Any]]
@@ -403,11 +508,23 @@ class Engine:
         return cols
 
     @staticmethod
+    def _rows(node: dict[str, Any]) -> int | None:
+        """Row count of a fixed grid, or None for a grid whose rows follow its content."""
+        if node.get("rows") is None:
+            return None
+        rows = int(coerce_number(node["rows"], 0))
+        if rows < 1:
+            raise LayoutError(f"{node['type']}: rows must be >= 1, got {node['rows']!r}")
+        return rows
+
+    @staticmethod
     def _grid_rows(children: list[dict[str, Any]], cols: int) -> list[list[tuple[dict[str, Any], int, int]]]:
         """Pack children into rows of (child, column, span)."""
         rows: list[list[tuple[dict[str, Any], int, int]]] = [[]]
         col = 0
         for child in children:
+            if "row_span" in child:
+                raise LayoutError("grid: row_span needs a grid with rows")
             span = min(cols, max(1, int(coerce_number(child.get("span", 1), 1))))
             if col + span > cols:
                 rows.append([])
@@ -441,7 +558,9 @@ def _children(node: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def _grow(node: dict[str, Any]) -> float:
-    default = 1.0 if node.get("type") == "spacer" else 0.0
+    # A fixed grid has no content size of its own, so by default it takes the space that is left.
+    fills = node.get("type") == "spacer" or (node.get("type") == "grid" and node.get("rows") is not None)
+    default = 1.0 if fills else 0.0
     return max(0.0, float(coerce_number(node.get("grow", default), default)))
 
 

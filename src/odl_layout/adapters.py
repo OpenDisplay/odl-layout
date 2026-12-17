@@ -24,7 +24,7 @@ from .units import Box, Scale, coerce_bool, resolve_length
 _LOGGER = logging.getLogger(__name__)
 
 # Keys that only mean something to the layout engine; never passed to the renderer.
-LAYOUT_KEYS = frozenset({"w", "h", "grow", "span", "position", "align_self", "clamp"})
+LAYOUT_KEYS = frozenset({"id", "w", "h", "grow", "span", "row_span", "position", "align_self", "clamp"})
 
 _DEFAULT_FONT = "ppb.ttf"
 
