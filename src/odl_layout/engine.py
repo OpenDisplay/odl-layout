@@ -52,6 +52,7 @@ class Engine:
         self.boxes: dict[str, Box] = {}
         self.overflows: list[Overflow] = []
         self.dropped: list[str] = []
+        self._ids: set[str] = set()
 
     # -- top level ----------------------------------------------------------
 
@@ -236,11 +237,28 @@ class Engine:
 
     # -- placement ----------------------------------------------------------
 
-    def place(self, node: dict[str, Any], box: Box, out: list[dict[str, Any]]) -> None:
+    def _claim_id(self, node: dict[str, Any]) -> str | None:
+        """Validate a node's ``id`` and reserve it, so that no two reported nodes share one."""
         node_id = node.get("id")
+        if node_id is None:
+            return None
+        if not isinstance(node_id, str) or not node_id:
+            raise LayoutError(f"id must be a non-empty string, got {node_id!r}")
+        if node_id in self._ids:
+            raise LayoutError(f"Duplicate id {node_id!r}")
+        self._ids.add(node_id)
+        return node_id
+
+    def _drop(self, node: dict[str, Any], reason: str) -> None:
+        """Leave a node out of the layout and say so."""
+        node_id = self._claim_id(node)
+        _LOGGER.warning("Layout overflow: %s, leaving out %s", reason, node_id or node.get("type"))
         if node_id is not None:
-            if node_id in self.boxes:
-                raise LayoutError(f"Duplicate id {node_id!r}")
+            self.dropped.append(node_id)
+
+    def place(self, node: dict[str, Any], box: Box, out: list[dict[str, Any]]) -> None:
+        node_id = self._claim_id(node)
+        if node_id is not None:
             self.boxes[node_id] = box
         if not _is_container(node):
             if node.get("type") != "spacer":
@@ -380,6 +398,10 @@ class Engine:
         smaller children may still fit.
         """
         row_h = max(0, (content.h - gap * (rows - 1)) // rows)
+        if col_w <= 0 or row_h <= 0:
+            for child in children:
+                self._drop(child, "grid has no room for its cells")
+            return
         occupied: set[tuple[int, int]] = set()
         cursor = 0
         for child in children:
@@ -403,8 +425,7 @@ class Engine:
                 self.place(child, box, out)
                 break
             else:
-                if child.get("id") is not None:
-                    self.dropped.append(child["id"])
+                self._drop(child, "grid has no free cells")
 
     def _place_list(
         self, node: dict[str, Any], items: list[dict[str, Any]], content: Box, out: list[dict[str, Any]]
@@ -537,7 +558,9 @@ def _children(node: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def _grow(node: dict[str, Any]) -> float:
-    default = 1.0 if node.get("type") == "spacer" else 0.0
+    # A fixed grid has no content size of its own, so by default it takes the space that is left.
+    fills = node.get("type") == "spacer" or (node.get("type") == "grid" and node.get("rows") is not None)
+    default = 1.0 if fills else 0.0
     return max(0.0, float(coerce_number(node.get("grow", default), default)))
 
 

@@ -62,3 +62,30 @@ def test_rows_below_one_is_an_error():
 def test_emitted_elements_carry_no_row_span():
     report = layout_report(_grid([_tile("a", row_span=2)]), 400, 200)
     assert all("row_span" not in e for e in report.elements)
+
+
+def test_fixed_grid_takes_the_space_its_siblings_leave():
+    payload = [{"type": "column", "children": [rect(h=40), *_grid([_tile("a")])]}]
+    report = layout_report(payload, 400, 200)
+    assert report.boxes["a"] == Box(0, 40, 100, 80)
+    assert report.overflows == []
+
+
+def test_fixed_grid_without_room_drops_its_children():
+    payload = [{"type": "column", "children": _grid([_tile("a"), _tile("b")], h=0)}]
+    report = layout_report(payload, 400, 200)
+    assert report.dropped == ["a", "b"]
+    assert report.boxes == {}
+    assert report.elements == []
+
+
+def test_dropping_a_child_without_id_is_logged(caplog):
+    report = layout_report(_grid([_tile("a", span=4, row_span=2), rect()]), 400, 200)
+    assert report.dropped == []
+    assert "grid has no free cells" in caplog.text
+
+
+def test_dropped_ids_are_checked_for_duplicates():
+    children = [_tile("a", span=4, row_span=2), _tile("b"), _tile("b")]
+    with pytest.raises(LayoutError, match="'b'"):
+        layout_report(_grid(children), 400, 200)

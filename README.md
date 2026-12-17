@@ -179,7 +179,7 @@ report.boxes["temperature"]  # Box(x=0, y=0, w=800, h=...)
 | `dropped`   | `id` of every node left out of a [fixed grid](#fixed-grids) because it found no room       |
 
 An `id` works on containers and on elements inside them, and is not passed on to the renderer. Hidden nodes are not
-reported. Using the same `id` twice raises `LayoutError`.
+reported. An `id` must be a non-empty string, and using the same one twice raises `LayoutError`.
 
 Overflowing content is still drawn and still logged; the report lets a caller react, for example by leaving something
 out and laying out again.
@@ -390,6 +390,10 @@ still fit. Children that were left out are listed by `id` in the `dropped` field
 [layout report](#layout-report). A `span` or `row_span` larger than the grid is cut to the grid's size.
 
 `row_span` is only valid in a grid with `rows`.
+
+A fixed grid has no content size of its own. Next to other children in a row or column it takes the space that is left,
+as if it had `grow: 1`; give it `w`, `h` or your own `grow` to change that. If it ends up with no room for its cells,
+all its children are left out and reported as dropped.
 
 ---
 

@@ -60,3 +60,9 @@ def test_grid_overflow_is_reported_without_id():
 
 def test_no_overflow_when_content_fits():
     assert layout_report(_column(rect(h=10)), 100, 100).overflows == []
+
+
+@pytest.mark.parametrize("bad_id", [1, True, ["a"], {"a": 1}, ""])
+def test_id_must_be_a_non_empty_string(bad_id):
+    with pytest.raises(LayoutError, match="id must be a non-empty string"):
+        layout_report(_column(rect(h=10, id=bad_id)), 100, 100)
