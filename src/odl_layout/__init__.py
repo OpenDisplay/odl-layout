@@ -22,6 +22,8 @@ def layout(
     width: int,
     height: int,
     font_dirs: list[str] | None = None,
+    *,
+    diagonal_in: float | None = None,
 ) -> list[dict[str, Any]]:
     """Expand layout containers in an ODL payload into positioned ODL elements.
 
@@ -37,6 +39,8 @@ def layout(
         width: Canvas width in pixels (after rotation).
         height: Canvas height in pixels (after rotation).
         font_dirs: Extra font directories, as passed to ``generate_image``.
+        diagonal_in: Physical diagonal of the display in inches. When given, text and icon size
+            tokens never resolve below 7 points on that display.
 
     Returns:
         A flat ODL element list for ``odl_renderer.generate_image``.
@@ -44,7 +48,7 @@ def layout(
     Raises:
         LayoutError: If the layout configuration is invalid.
     """
-    return Engine(width, height, font_dirs).run(payload)
+    return Engine(width, height, font_dirs, diagonal_in).run(payload)
 
 
 def layout_report(
@@ -52,6 +56,8 @@ def layout_report(
     width: int,
     height: int,
     font_dirs: list[str] | None = None,
+    *,
+    diagonal_in: float | None = None,
 ) -> LayoutReport:
     """Lay out a payload like :func:`layout` and also report what the engine found.
 
@@ -63,6 +69,8 @@ def layout_report(
         width: Canvas width in pixels (after rotation).
         height: Canvas height in pixels (after rotation).
         font_dirs: Extra font directories, as passed to ``generate_image``.
+        diagonal_in: Physical diagonal of the display in inches. When given, text and icon size
+            tokens never resolve below 7 points on that display.
 
     Returns:
         The elements together with boxes, overflows and dropped ids.
@@ -70,6 +78,6 @@ def layout_report(
     Raises:
         LayoutError: If the layout configuration is invalid or an ``id`` is used twice.
     """
-    engine = Engine(width, height, font_dirs)
+    engine = Engine(width, height, font_dirs, diagonal_in)
     elements = engine.run(payload)
     return LayoutReport(elements, engine.boxes, engine.overflows, engine.dropped)

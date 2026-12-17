@@ -37,11 +37,17 @@ Size = tuple[int, int]
 class Engine:
     """Lays out one payload on one canvas."""
 
-    def __init__(self, width: int, height: int, font_dirs: list[str] | None = None) -> None:
+    def __init__(
+        self,
+        width: int,
+        height: int,
+        font_dirs: list[str] | None = None,
+        diagonal_in: float | None = None,
+    ) -> None:
         if width <= 0 or height <= 0:
             raise LayoutError(f"Invalid canvas size: {width}x{height}")
         self.canvas = Box(0, 0, width, height)
-        self.scale = Scale.for_canvas(width, height)
+        self.scale = Scale.for_canvas(width, height, diagonal_in)
         self.leaves = Leaves(self.canvas, self.scale, FontManager(font_dirs))
         self.boxes: dict[str, Box] = {}
         self.overflows: list[Overflow] = []

@@ -121,6 +121,17 @@ Sizes are `w` / `h` rather than `width` / `height` because many ODL elements alr
 **small**: short side ≤ 300 px (e.g. 400 × 300) · **medium**: ≤ 600 px (e.g. 800 × 480) · **large**: bigger
 (e.g. 1972 × 1404, 1200 × 1600). Plain numbers are always pixels. Text without a `size` uses `md`.
 
+Pixel counts say nothing about how large text is on the wall: 12 px is fine on a 7.5" panel and hard to read on a
+dense 2.9" tag. Pass the display's diagonal to keep tokens readable:
+
+```python
+elements = layout(payload, 296, 128, diagonal_in=2.9)
+```
+
+With `diagonal_in` (inches), text and icon size tokens never resolve below 7 points on that display. On the tag above
+that is 11 px, so `xs` becomes 11 instead of 9. Sizes given as plain numbers stay exactly that many pixels, and
+spacing tokens are not affected. `layout_report()` takes the same argument.
+
 ### Placing a container
 
 A container at the top level of the payload fills the whole canvas. To give it a region instead:

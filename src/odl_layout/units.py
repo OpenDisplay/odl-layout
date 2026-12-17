@@ -17,6 +17,9 @@ _SPACE_TOKENS = {"xs": 2, "sm": 4, "md": 8, "lg": 12, "xl": 16, "xxl": 24}
 
 # Size classes keyed by the canvas short side, with a multiplier for the token tables.
 # 400x300 -> small, 800x480 -> medium, 1972x1404 / 1200x1600 -> large.
+# Text tokens never resolve below this physical size when the display's diagonal is known.
+_MIN_TEXT_POINTS = 7
+
 _SIZE_CLASSES = ((300, "small", 0.75), (600, "medium", 1.0), (10**9, "large", 2.0))
 
 
@@ -47,17 +50,36 @@ class Scale:
 
     size_class: str
     factor: float
+    min_text: int = 0
+    """Smallest size a text token resolves to; 0 when the physical size is unknown."""
 
     @classmethod
-    def for_canvas(cls, width: int, height: int) -> Scale:
+    def for_canvas(cls, width: int, height: int, diagonal_in: float | None = None) -> Scale:
+        """Scale for a canvas.
+
+        Args:
+            width: Canvas width in pixels.
+            height: Canvas height in pixels.
+            diagonal_in: Physical diagonal of the display in inches. When given, text tokens never
+                resolve below a readable physical size.
+
+        Raises:
+            LayoutError: If ``diagonal_in`` is not positive.
+        """
+        min_text = 0
+        if diagonal_in is not None:
+            if diagonal_in <= 0:
+                raise LayoutError(f"Invalid display diagonal: {diagonal_in!r}")
+            ppi = math.hypot(width, height) / diagonal_in
+            min_text = math.ceil(ppi * _MIN_TEXT_POINTS / 72)
         short = min(width, height)
         for limit, name, factor in _SIZE_CLASSES:
             if short <= limit:
-                return cls(name, factor)
+                return cls(name, factor, min_text)
         raise AssertionError("unreachable")
 
     def text(self, token: str) -> int:
-        return round(_TEXT_TOKENS[token] * self.factor)
+        return max(self.min_text, round(_TEXT_TOKENS[token] * self.factor))
 
     def space(self, token: str) -> int:
         return round(_SPACE_TOKENS[token] * self.factor)
