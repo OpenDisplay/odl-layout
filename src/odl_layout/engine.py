@@ -18,6 +18,7 @@ from odl_renderer.coordinates import coerce_number
 
 from .adapters import Leaves
 from .errors import LayoutError
+from .report import Overflow
 from .units import Box, Scale, coerce_bool, is_auto, resolve_length, resolve_sides
 
 _LOGGER = logging.getLogger(__name__)
@@ -42,6 +43,9 @@ class Engine:
         self.canvas = Box(0, 0, width, height)
         self.scale = Scale.for_canvas(width, height)
         self.leaves = Leaves(self.canvas, self.scale, FontManager(font_dirs))
+        self.boxes: dict[str, Box] = {}
+        self.overflows: list[Overflow] = []
+        self.dropped: list[str] = []
 
     # -- top level ----------------------------------------------------------
 
@@ -219,6 +223,11 @@ class Engine:
     # -- placement ----------------------------------------------------------
 
     def place(self, node: dict[str, Any], box: Box, out: list[dict[str, Any]]) -> None:
+        node_id = node.get("id")
+        if node_id is not None:
+            if node_id in self.boxes:
+                raise LayoutError(f"Duplicate id {node_id!r}")
+            self.boxes[node_id] = box
         if not _is_container(node):
             if node.get("type") != "spacer":
                 out.append(self.leaves.emit(node, box))

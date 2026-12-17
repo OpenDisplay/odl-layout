@@ -143,6 +143,31 @@ Containers nested inside other containers are placed by their parent.
 | `border_width` | Outline thickness (default `1`)                    |
 | `radius`       | Corner radius                                      |
 
+### Layout report
+
+`layout_report()` takes the same arguments as `layout()` and also tells you what the engine worked out. Give a node an
+`id` to find out where it ended up:
+
+```python
+from odl_layout import layout_report
+
+report = layout_report(
+    [{"type": "column", "children": [{"type": "text", "value": "21.5°", "size": "xxl", "id": "temperature"}]}],
+    800,
+    480,
+)
+report.elements  # the same list layout() returns
+report.boxes["temperature"]  # Box(x=0, y=0, w=800, h=...)
+```
+
+| Field      | Notes                                                              |
+|------------|--------------------------------------------------------------------|
+| `elements` | The positioned ODL elements, identical to the result of `layout()` |
+| `boxes`    | Outer box (`x`, `y`, `w`, `h`) of every placed node with an `id`   |
+
+An `id` works on containers and on elements inside them, and is not passed on to the renderer. Hidden nodes are not
+reported. Using the same `id` twice raises `LayoutError`.
+
 ---
 
 ## Layout
