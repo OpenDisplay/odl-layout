@@ -160,13 +160,17 @@ report.elements  # the same list layout() returns
 report.boxes["temperature"]  # Box(x=0, y=0, w=800, h=...)
 ```
 
-| Field      | Notes                                                              |
-|------------|--------------------------------------------------------------------|
-| `elements` | The positioned ODL elements, identical to the result of `layout()` |
-| `boxes`    | Outer box (`x`, `y`, `w`, `h`) of every placed node with an `id`   |
+| Field       | Notes                                                                                      |
+|-------------|--------------------------------------------------------------------------------------------|
+| `elements`  | The positioned ODL elements, identical to the result of `layout()`                         |
+| `boxes`     | Outer box (`x`, `y`, `w`, `h`) of every placed node with an `id`                          |
+| `overflows` | One entry per row, column or grid whose content did not fit: `node_id`, `container`, `needed` and `available` pixels |
 
 An `id` works on containers and on elements inside them, and is not passed on to the renderer. Hidden nodes are not
 reported. Using the same `id` twice raises `LayoutError`.
+
+Overflowing content is still drawn and still logged; the report lets a caller react, for example by leaving something
+out and laying out again.
 
 ---
 

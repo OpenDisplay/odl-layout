@@ -2,7 +2,7 @@
 
 import pytest
 
-from odl_layout import Box, LayoutError, layout, layout_report
+from odl_layout import Box, LayoutError, Overflow, layout, layout_report
 from tests.conftest import rect
 
 
@@ -44,3 +44,19 @@ def test_top_level_plain_element_passes_through_with_its_id():
     report = layout_report([element], 100, 100)
     assert report.elements == [element]
     assert report.boxes == {}
+
+
+def test_column_overflow_is_reported():
+    payload = [{"type": "column", "id": "page", "children": [rect(h=40), rect(h=40)]}]
+    report = layout_report(payload, 100, 50)
+    assert report.overflows == [Overflow(node_id="page", container="column", needed=80, available=50)]
+
+
+def test_grid_overflow_is_reported_without_id():
+    payload = [{"type": "grid", "cols": 1, "children": [rect(h=40), rect(h=40)]}]
+    report = layout_report(payload, 100, 50)
+    assert report.overflows == [Overflow(node_id=None, container="grid", needed=80, available=50)]
+
+
+def test_no_overflow_when_content_fits():
+    assert layout_report(_column(rect(h=10)), 100, 100).overflows == []

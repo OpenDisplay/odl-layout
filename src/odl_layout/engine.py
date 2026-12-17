@@ -178,6 +178,7 @@ class Engine:
         measure: Callable[[int, dict[str, Any]], int],
         *,
         shrink: bool,
+        owner: dict[str, Any] | None = None,
     ) -> list[int]:
         """Divide ``avail`` along the main axis: explicit sizes, then content, then ``grow`` weights.
 
@@ -188,6 +189,8 @@ class Engine:
             key: Main-axis size key (``"w"`` or ``"h"``).
             measure: Content size of child ``i`` along the main axis.
             shrink: On overflow, shrink content-sized children proportionally (widths only: text re-wraps).
+            owner: Container being placed. Overflow is recorded on the report only when given, so that
+                measuring a container does not report it a second time.
         """
         free = avail - gap * (len(children) - 1)
         sizes: list[int] = []
@@ -218,6 +221,8 @@ class Engine:
                 sizes = [int(s * factor) if a else s for s, a in zip(sizes, auto)]
             if sum(sizes) > free:
                 _LOGGER.warning("Layout overflow: content needs %spx, %spx available", sum(sizes), free)
+                if owner is not None:
+                    self.overflows.append(Overflow(owner.get("id"), owner["type"], sum(sizes), free))
         return sizes
 
     # -- placement ----------------------------------------------------------
@@ -263,14 +268,26 @@ class Engine:
 
         if horizontal:
             mains = self._allocate(
-                children, main_avail, gap, "w", lambda _, c: self.size(c, main_avail, cross_avail)[0], shrink=True
+                children,
+                main_avail,
+                gap,
+                "w",
+                lambda _, c: self.size(c, main_avail, cross_avail)[0],
+                shrink=True,
+                owner=node,
             )
             crosses = [self._cross_size(c, cross_avail, m, node, horizontal=True) for c, m in zip(children, mains)]
         else:
             # Heights depend on each child's width (text wraps), so measure at the resolved widths.
             crosses = [self._cross_size(c, cross_avail, main_avail, node, horizontal=False) for c in children]
             mains = self._allocate(
-                children, main_avail, gap, "h", lambda i, c: self.size(c, crosses[i], main_avail)[1], shrink=False
+                children,
+                main_avail,
+                gap,
+                "h",
+                lambda i, c: self.size(c, crosses[i], main_avail)[1],
+                shrink=False,
+                owner=node,
             )
 
         used = sum(mains) + gap * (len(children) - 1)
@@ -324,6 +341,7 @@ class Engine:
             heights = [h + spare // len(rows) + (1 if i < spare % len(rows) else 0) for i, h in enumerate(heights)]
         elif spare < 0:
             _LOGGER.warning("Layout overflow: grid needs %spx more height", -spare)
+            self.overflows.append(Overflow(node.get("id"), "grid", content.h - spare, content.h))
         y = content.y
         for row, row_h in zip(rows, heights):
             for child, col, span in row:
