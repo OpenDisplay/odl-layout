@@ -12,7 +12,7 @@ from .errors import LayoutError
 from .report import LayoutReport, Overflow
 from .units import Box, Scale
 
-__version__ = "0.1.1"
+__version__ = "0.1.2"
 
 __all__ = ["CONTAINERS", "Box", "LayoutError", "LayoutReport", "Overflow", "Scale", "layout", "layout_report"]
 
