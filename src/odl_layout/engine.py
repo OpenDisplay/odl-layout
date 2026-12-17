@@ -138,6 +138,9 @@ class Engine:
 
         if kind == "grid":
             cols = self._cols(node)
+            if self._rows(node) is not None:
+                # A fixed grid fills the space it is given; its cells do not depend on content.
+                return cw or 0, ch or 0
             col_w = None if cw is None else max(0, (cw - gap * (cols - 1)) // cols)
             rows = self._grid_rows(children, cols)
             row_heights = [
@@ -333,6 +336,10 @@ class Engine:
         cols = self._cols(node)
         gap = self._gap(node)
         col_w = max(0, (content.w - gap * (cols - 1)) // cols)
+        fixed_rows = self._rows(node)
+        if fixed_rows is not None:
+            self._place_fixed_grid(children, content, out, cols, fixed_rows, col_w, gap)
+            return
         rows = self._grid_rows(children, cols)
         heights = [max(self.size(c, _span_w(col_w, gap, span), None)[1] for c, _, span in row) for row in rows]
         # Rows keep their content height; spare space is shared equally so tiles fill the grid.
@@ -348,6 +355,50 @@ class Engine:
                 x = content.x + col * (col_w + gap)
                 self.place(child, Box(x, y, _span_w(col_w, gap, span), row_h), out)
             y += row_h + gap
+
+    def _place_fixed_grid(
+        self,
+        children: list[dict[str, Any]],
+        content: Box,
+        out: list[dict[str, Any]],
+        cols: int,
+        rows: int,
+        col_w: int,
+        gap: int,
+    ) -> None:
+        """Place children in ``cols`` x ``rows`` equal cells, in payload order.
+
+        Each child takes the first free block of ``span`` x ``row_span`` cells at or after the
+        cell where the previous child was placed, so nothing moves backwards. A child that
+        finds no free block is left out and, if it has an ``id``, reported as dropped; later,
+        smaller children may still fit.
+        """
+        row_h = max(0, (content.h - gap * (rows - 1)) // rows)
+        occupied: set[tuple[int, int]] = set()
+        cursor = 0
+        for child in children:
+            col_span = min(cols, max(1, int(coerce_number(child.get("span", 1), 1))))
+            row_span = min(rows, max(1, int(coerce_number(child.get("row_span", 1), 1))))
+            for index in range(cursor, rows * cols):
+                row, col = divmod(index, cols)
+                if col + col_span > cols or row + row_span > rows:
+                    continue
+                cells = {(row + dr, col + dc) for dr in range(row_span) for dc in range(col_span)}
+                if cells & occupied:
+                    continue
+                occupied |= cells
+                cursor = index
+                box = Box(
+                    content.x + col * (col_w + gap),
+                    content.y + row * (row_h + gap),
+                    _span_w(col_w, gap, col_span),
+                    _span_w(row_h, gap, row_span),
+                )
+                self.place(child, box, out)
+                break
+            else:
+                if child.get("id") is not None:
+                    self.dropped.append(child["id"])
 
     def _place_list(
         self, node: dict[str, Any], items: list[dict[str, Any]], content: Box, out: list[dict[str, Any]]
@@ -430,11 +481,23 @@ class Engine:
         return cols
 
     @staticmethod
+    def _rows(node: dict[str, Any]) -> int | None:
+        """Row count of a fixed grid, or None for a grid whose rows follow its content."""
+        if node.get("rows") is None:
+            return None
+        rows = int(coerce_number(node["rows"], 0))
+        if rows < 1:
+            raise LayoutError(f"{node['type']}: rows must be >= 1, got {node['rows']!r}")
+        return rows
+
+    @staticmethod
     def _grid_rows(children: list[dict[str, Any]], cols: int) -> list[list[tuple[dict[str, Any], int, int]]]:
         """Pack children into rows of (child, column, span)."""
         rows: list[list[tuple[dict[str, Any], int, int]]] = [[]]
         col = 0
         for child in children:
+            if "row_span" in child:
+                raise LayoutError("grid: row_span needs a grid with rows")
             span = min(cols, max(1, int(coerce_number(child.get("span", 1), 1))))
             if col + span > cols:
                 rows.append([])

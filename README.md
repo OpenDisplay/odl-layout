@@ -165,6 +165,7 @@ report.boxes["temperature"]  # Box(x=0, y=0, w=800, h=...)
 | `elements`  | The positioned ODL elements, identical to the result of `layout()`                         |
 | `boxes`     | Outer box (`x`, `y`, `w`, `h`) of every placed node with an `id`                          |
 | `overflows` | One entry per row, column or grid whose content did not fit: `node_id`, `container`, `needed` and `available` pixels |
+| `dropped`   | `id` of every node left out of a [fixed grid](#fixed-grids) because it found no room       |
 
 An `id` works on containers and on elements inside them, and is not passed on to the renderer. Hidden nodes are not
 reported. Using the same `id` twice raises `LayoutError`.
@@ -310,6 +311,7 @@ line up.
 | `children` | —       | Nodes to place in the cells                  |
 | `cols`     | `1`     | Number of columns                            |
 | `gap`      | `0`     | Space between cells, both directions         |
+| `rows`     | —       | Number of rows; makes the grid [fixed](#fixed-grids) |
 
 A child with `span: 2` takes two cells in its row.
 
@@ -353,6 +355,30 @@ A child with `span: 2` takes two cells in its row.
 ```
 
 ![grid example](https://raw.githubusercontent.com/OpenDisplay/odl-layout/main/docs/screenshots/grid.png)
+
+#### Fixed grids
+
+With `rows`, the grid is divided into `cols` × `rows` equal cells that fill its box, whatever the content. A child
+covers a block of cells: `span` columns wide and `row_span` rows tall, including the gaps in between.
+
+```yaml
+- type: grid
+  cols: 4
+  rows: 2
+  gap: sm
+  children:
+    - {type: column, id: weather, span: 2, row_span: 2, children: [...]}
+    - {type: column, id: temperature, children: [...]}
+    - {type: column, id: humidity, children: [...]}
+    - {type: column, id: calendar, span: 2, children: [...]}
+```
+
+Children are placed in the order given. Each takes the first free block at or after the cell where the one before it
+was placed, so nothing moves backwards. A child that finds no free block is left out, and a later, smaller one may
+still fit. Children that were left out are listed by `id` in the `dropped` field of the
+[layout report](#layout-report). A `span` or `row_span` larger than the grid is cut to the grid's size.
+
+`row_span` is only valid in a grid with `rows`.
 
 ---
 
