@@ -26,6 +26,9 @@ One [payload](docs/examples/dashboard.yaml), two displays. Nothing in it is posi
 the text shrinks, the calendar wraps into narrower columns and reports what didn't fit. It also renders at
 [1972 × 1404](docs/screenshots/dashboard_1972x1404.png) and [1200 × 1600](docs/screenshots/dashboard_1200x1600.png).
 
+The [Lean Taffy specification](LAYOUT.md) and [engine backlog](LAYOUT_BACKLOG.md)
+describe proposed additions. The examples below use the existing engine.
+
 ## Features
 
 - **Containers**: `row`, `column`, `stack`, `grid` and `list`, with gaps, padding, alignment and `grow`
