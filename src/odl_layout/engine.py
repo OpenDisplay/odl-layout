@@ -18,7 +18,7 @@ from odl_renderer.coordinates import coerce_number
 
 from .adapters import Leaves
 from .errors import LayoutError
-from .report import Overflow
+from .report import FrameOverflow, Overflow, OverflowCode
 from .text import TextMeasurer
 from .units import Box, Scale, coerce_bool, is_auto, resolve_length, resolve_sides
 
@@ -44,6 +44,8 @@ class Engine:
         height: int,
         font_dirs: list[str] | None = None,
         diagonal_in: float | None = None,
+        *,
+        check_frames: bool = False,
     ) -> None:
         if width <= 0 or height <= 0:
             raise LayoutError(f"Invalid canvas size: {width}x{height}")
@@ -52,6 +54,9 @@ class Engine:
         self.leaves = Leaves(self.canvas, self.scale, FontManager(font_dirs), TextMeasurer(font_dirs))
         self.boxes: dict[str, Box] = {}
         self.overflows: list[Overflow] = []
+        self.frame_overflows: list[FrameOverflow] = []
+        # Only the report needs this. It measures every text once more.
+        self._check_frames = check_frames
         self.dropped: list[str] = []
         self._ids: set[str] = set()
 
@@ -264,6 +269,7 @@ class Engine:
         if not _is_container(node):
             if node.get("type") != "spacer":
                 out.append(self.leaves.emit(node, box))
+                self._check_leaf(node, box)
             return
 
         self._emit_background(node, box, out)
@@ -273,14 +279,35 @@ class Engine:
         if not children:
             return
         kind = node["type"]
+        position = len(self.frame_overflows)
+        frames: list[Box] = []
         if kind in ("row", "column"):
-            self._place_linear(node, children, content, out, horizontal=kind == "row")
+            frames = self._place_linear(node, children, content, out, horizontal=kind == "row")
         elif kind == "stack":
-            self._place_stack(node, children, content, out)
+            frames = self._place_stack(node, children, content, out)
         elif kind == "grid":
-            self._place_grid(node, children, content, out)
+            frames = self._place_grid(node, children, content, out)
         elif kind == "list":
-            self._place_list(node, children, content, out)
+            frames = self._place_list(node, children, content, out)
+        self._check_children(node, content, frames, position)
+
+    # -- what does not fit --------------------------------------------------
+
+    def _check_leaf(self, node: dict[str, Any], box: Box) -> None:
+        if not self._check_frames:
+            return
+        drawn = self.leaves.drawn_size(node, box.w)
+        if drawn is not None:
+            self.frame_overflows += _frame_overflows(node, OverflowCode.CONTENT, box, *drawn)
+
+    def _check_children(self, node: dict[str, Any], content: Box, frames: list[Box], position: int) -> None:
+        """Compare the final frames of the children with the space for them. Entries go before those of the children."""
+        if not self._check_frames or not frames:
+            return
+        width = max(frame.x1 for frame in frames) - content.x
+        height = max(frame.y1 for frame in frames) - content.y
+        found = _frame_overflows(node, OverflowCode.CHILDREN, content, width, height)
+        self.frame_overflows[position:position] = found
 
     def _place_linear(
         self,
@@ -290,7 +317,8 @@ class Engine:
         out: list[dict[str, Any]],
         *,
         horizontal: bool,
-    ) -> None:
+    ) -> list[Box]:
+        """Place the children one after the other and return their frames."""
         gap = self._gap(node)
         main_avail, cross_avail = (content.w, content.h) if horizontal else (content.h, content.w)
 
@@ -321,6 +349,7 @@ class Engine:
         used = sum(mains) + gap * (len(children) - 1)
         offset, spacing = _justify(node.get("justify", "start"), main_avail - used, len(children))
         cursor = offset
+        frames = []
         for child, main, cross in zip(children, mains, crosses):
             cross_offset = _align_offset(self._align(child, node), cross_avail - cross)
             if horizontal:
@@ -328,11 +357,15 @@ class Engine:
             else:
                 child_box = Box(content.x + cross_offset, content.y + cursor, cross, main)
             self.place(child, child_box, out)
+            frames.append(child_box)
             cursor += main + gap + spacing
+        return frames
 
     def _place_stack(
         self, node: dict[str, Any], children: list[dict[str, Any]], content: Box, out: list[dict[str, Any]]
-    ) -> None:
+    ) -> list[Box]:
+        """Place the children on top of each other and return the frames of those the stack positions itself."""
+        frames = []
         h_align = node.get("align", "stretch")
         v_align = node.get("valign", "stretch")
         for child in children:
@@ -354,17 +387,19 @@ class Engine:
                 h = min(self.size(child, w, content.h)[1], content.h)
             box = Box(content.x + _align_offset(ha, content.w - w), content.y + _align_offset(va, content.h - h), w, h)
             self.place(child, box, out)
+            frames.append(box)
+        return frames
 
     def _place_grid(
         self, node: dict[str, Any], children: list[dict[str, Any]], content: Box, out: list[dict[str, Any]]
-    ) -> None:
+    ) -> list[Box]:
+        """Place the children in cells and return the cells they take."""
         cols = self._cols(node)
         gap = self._gap(node)
         col_w = max(0, (content.w - gap * (cols - 1)) // cols)
         fixed_rows = self._rows(node)
         if fixed_rows is not None:
-            self._place_fixed_grid(children, content, out, cols, fixed_rows, col_w, gap)
-            return
+            return self._place_fixed_grid(children, content, out, cols, fixed_rows, col_w, gap)
         rows = self._grid_rows(children, cols)
         heights = [max(self.size(c, _span_w(col_w, gap, span), None)[1] for c, _, span in row) for row in rows]
         # Rows keep their content height; spare space is shared equally so tiles fill the grid.
@@ -374,12 +409,16 @@ class Engine:
         elif spare < 0:
             _LOGGER.warning("Layout overflow: grid needs %spx more height", -spare)
             self.overflows.append(Overflow(node.get("id"), "grid", content.h - spare, content.h))
+        frames = []
         y = content.y
         for row, row_h in zip(rows, heights):
             for child, col, span in row:
                 x = content.x + col * (col_w + gap)
-                self.place(child, Box(x, y, _span_w(col_w, gap, span), row_h), out)
+                cell = Box(x, y, _span_w(col_w, gap, span), row_h)
+                self.place(child, cell, out)
+                frames.append(cell)
             y += row_h + gap
+        return frames
 
     def _place_fixed_grid(
         self,
@@ -390,19 +429,20 @@ class Engine:
         rows: int,
         col_w: int,
         gap: int,
-    ) -> None:
+    ) -> list[Box]:
         """Place children in ``cols`` x ``rows`` equal cells, in payload order.
 
         Each child takes the first free block of ``span`` x ``row_span`` cells at or after the
         cell where the previous child was placed, so nothing moves backwards. A child that
         finds no free block is left out and, if it has an ``id``, reported as dropped; later,
-        smaller children may still fit.
+        smaller children may still fit. Returns the cells that were taken.
         """
         row_h = max(0, (content.h - gap * (rows - 1)) // rows)
         if col_w <= 0 or row_h <= 0:
             for child in children:
                 self._drop(child, "grid has no room for its cells")
-            return
+            return []
+        frames = []
         occupied: set[tuple[int, int]] = set()
         cursor = 0
         for child in children:
@@ -424,14 +464,19 @@ class Engine:
                     _span_w(row_h, gap, row_span),
                 )
                 self.place(child, box, out)
+                frames.append(box)
                 break
             else:
                 self._drop(child, "grid has no free cells")
+        return frames
 
     def _place_list(
         self, node: dict[str, Any], items: list[dict[str, Any]], content: Box, out: list[dict[str, Any]]
-    ) -> None:
-        """Flow items top-to-bottom into columns; hide what does not fit, optionally with a "+N more" counter."""
+    ) -> list[Box]:
+        """Flow items top-to-bottom into columns; hide what does not fit, optionally with a "+N more" counter.
+
+        Returns the frames of what is shown.
+        """
         gap = self._gap(node)
         if node.get("cols") is not None:
             candidates = [self._cols(node)]
@@ -451,20 +496,26 @@ class Engine:
                 best = (len(positions), cols, positions)
 
         if best is None:
-            return
+            return []
+        frames = []
         visible, cols, positions = best
         col_w = max(0, (content.w - gap * (cols - 1)) // cols)
         for item, (col, y, h) in zip(items, positions):
-            self.place(item, Box(content.x + col * (col_w + gap), content.y + y, col_w, h), out)
+            frame = Box(content.x + col * (col_w + gap), content.y + y, col_w, h)
+            self.place(item, frame, out)
+            frames.append(frame)
 
         hidden = len(items) - visible
         if hidden and counter:
             col, y = (positions[-1][0], positions[-1][1] + positions[-1][2] + gap) if positions else (0, 0)
             label = self._counter(node, hidden)
             h = self.size(label, col_w, None)[1]
-            self.place(label, Box(content.x + col * (col_w + gap), content.y + y, col_w, h), out)
+            frame = Box(content.x + col * (col_w + gap), content.y + y, col_w, h)
+            self.place(label, frame, out)
+            frames.append(frame)
         elif hidden:
             _LOGGER.info("List: %s of %s items hidden (no space)", hidden, len(items))
+        return frames
 
     def _counter(self, node: dict[str, Any], hidden: int) -> dict[str, Any]:
         template = str(node.get("overflow_text", "+{n} more"))
@@ -537,6 +588,18 @@ class Engine:
     @staticmethod
     def _align(child: dict[str, Any], parent: dict[str, Any]) -> str:
         return str(child.get("align_self", parent.get("align", _DEFAULT_ALIGN.get(parent["type"], "start"))))
+
+
+def _frame_overflows(
+    node: dict[str, Any], code: OverflowCode, space: Box, width: int, height: int
+) -> list[FrameOverflow]:
+    """Return an entry for each axis on which ``width`` and ``height`` are more than ``space``."""
+    found = []
+    if width > space.w:
+        found.append(FrameOverflow(node.get("id"), str(node["type"]), code, "width", space.w, width))
+    if height > space.h:
+        found.append(FrameOverflow(node.get("id"), str(node["type"]), code, "height", space.h, height))
+    return found
 
 
 def _is_container(node: dict[str, Any]) -> bool:

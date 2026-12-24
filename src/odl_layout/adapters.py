@@ -29,6 +29,9 @@ LAYOUT_KEYS = frozenset({"id", "w", "h", "grow", "span", "row_span", "position",
 
 _DEFAULT_FONT = "ppb.ttf"
 
+# Drawn at a size of their own. Every other leaf is drawn to fill its box or to stay inside it.
+_OWN_SIZE = frozenset({"text", "multiline", "icon", "icon_sequence", "qrcode", "polygon"})
+
 Size = tuple[int, int]
 
 
@@ -76,6 +79,54 @@ class Leaves:
     def intrinsic(self, element: dict[str, Any], max_w: int | None) -> Size:
         size_fn, _ = self._handler(element)
         return size_fn(element, max_w)
+
+    def drawn_size(self, element: dict[str, Any], box_w: int) -> Size | None:
+        """Size of ``element`` as drawn in a box of width ``box_w``, or None if the box decides or it is unknown."""
+        if element["type"] not in _OWN_SIZE:
+            return None
+        try:
+            width, height = self.intrinsic(element, box_w)
+            if width > box_w and element["type"] == "text" and self._lines_were_fitted(element, box_w):
+                width = box_w
+            if element["type"] in ("text", "multiline"):
+                height = self._ink_bottom(element, box_w, height)
+        except (KeyError, TypeError, ValueError):
+            # The renderer refuses such an element and says why.
+            return None
+        return width, height
+
+    def _lines_were_fitted(self, element: dict[str, Any], box_w: int) -> bool:
+        """Whether the renderer wrapped or shortened every line to ``box_w``, by its own measure.
+
+        It adds up the advance of the letters. Without FriBidi that can be some pixels less than it draws. More
+        room would only move the break, so such a line does not count as too wide.
+        """
+        if _is_exact(element) or coerce_bool(element.get("parse_colors", False)):
+            return False
+        font = self._font(element)
+        return all(font.getlength(line) <= box_w for line in self._text_metrics(element, box_w).text.split("\n"))
+
+    def _ink_bottom(self, element: dict[str, Any], box_w: int, height: int) -> int:
+        """Pixels from the top of a text of ``height`` to the end of its ink, 0 without ink.
+
+        The font reserves room below the letters. Nothing is lost when only that is outside of the box.
+        """
+        if _is_exact(element):
+            lines = list(self._exact_text(element, box_w).metrics.lines)
+        elif element["type"] == "text":
+            lines = self._text_metrics(element, box_w).text.split("\n")
+        else:
+            lines = self._multiline_lines(element)
+        font = self._font(element)
+        stroke = int(coerce_number(element.get("stroke_width", 0), 0)) if element["type"] == "text" else 0
+        first_line = sum(font.getmetrics()) + 2 * stroke
+        pitch = (height - first_line) // max(1, len(lines) - 1)
+        bottoms = [
+            index * pitch + int(font.getbbox(line, anchor="la", stroke_width=stroke)[3])
+            for index, line in enumerate(lines)
+            if line.strip()
+        ]
+        return max(bottoms, default=0)
 
     def emit(self, element: dict[str, Any], box: Box) -> dict[str, Any]:
         _, emit_fn = self._handler(element)

@@ -35,9 +35,10 @@ def payloads():
 
 
 def output(payload, width, height):
-    report = layout_report(payload, width, height)
+    report = dataclasses.asdict(layout_report(payload, width, height))
+    report.pop("frame_overflows", None)  # newer than 0.1.2
     # Through JSON, so that tuples compare equal to the stored lists.
-    return json.loads(json.dumps(dataclasses.asdict(report)))
+    return json.loads(json.dumps(report))
 
 
 @pytest.mark.parametrize("name", sorted(payloads()))

@@ -184,14 +184,46 @@ report.boxes["temperature"]  # Box(x=0, y=0, w=800, h=...)
 |-------------|--------------------------------------------------------------------------------------------|
 | `elements`  | The positioned ODL elements, identical to the result of `layout()`                         |
 | `boxes`     | Outer box (`x`, `y`, `w`, `h`) of every placed node with an `id`                          |
-| `overflows` | One entry per row, column or grid whose content did not fit: `node_id`, `container`, `needed` and `available` pixels |
+| `overflows` | One entry per row, column or grid too small for its children along the direction it places them in: `node_id`, `container`, `axis`, `needed` and `available` pixels |
 | `dropped`   | `id` of every node left out of a [fixed grid](#fixed-grids) because it found no room       |
+| `frame_overflows` | Every frame that is too small, on both axes and including text. See [below](#what-does-not-fit) |
 
 An `id` works on containers and on elements inside them, and is not passed on to the renderer. Hidden nodes are not
 reported. An `id` must be a non-empty string, and using the same one twice raises `LayoutError`.
 
-Overflowing content is still drawn and still logged; the report lets a caller react, for example by leaving something
-out and laying out again.
+Overflowing content is still drawn; the report lets a caller react, for example by leaving something out and laying out
+again.
+
+### What does not fit
+
+`frame_overflows` has one entry per frame and axis, a container before its children:
+
+```python
+for overflow in report.frame_overflows:
+    print(overflow.node_id, overflow.code, overflow.axis, overflow.excess)  # e.g. temperature content width 40
+```
+
+| Field                             | Notes                                                                       |
+|-----------------------------------|-----------------------------------------------------------------------------|
+| `node_id`, `node_type`            | The container or leaf whose frame is too small. The id is `None` without one |
+| `code`                            | `"children"`: a container is too small for its children, gaps included. `"content"`: a leaf is larger than its frame |
+| `axis`                            | `"width"` or `"height"`                                                     |
+| `available`, `required`, `excess` | Pixels. The space of a container is what its padding leaves                 |
+
+- Everything in `overflows` is here too, with the same excess. The numbers there leave out the gaps of a row or column.
+- A container limits most children to its own size. Then the child has the entry, because its frame is too small.
+- Leaves that are checked: `text`, `multiline`, `icon`, `icon_sequence`, `qrcode` and `polygon`. The others are drawn
+  to fit their frame.
+- Text counts as it is drawn. `clamp` and `truncate` shorten it. `max_lines` does so only with
+  [`exact_layout`](#measuring-and-fitting-text); without it, all lines are drawn.
+- Text is too high only when its letters leave the frame, not when just the room that the font keeps below them does.
+  `required` is then the height down to the end of the last letters.
+- Entries are exact, so an excess of 1 px is possible, for example when text is 1 px wider than the frame a caller
+  worked out for it. Ignore small ones if that suits your use.
+- Without FriBidi, the renderer can draw text that it wrapped or shortened some pixels too wide. That gives no entry,
+  because more room would not help.
+- Left out: nodes that were dropped or hidden, children of a `stack` with `position: absolute`, whose place was chosen,
+  top-level containers larger than the canvas, and leaves that the renderer refuses.
 
 ---
 
