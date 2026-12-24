@@ -108,7 +108,13 @@ and wide content overflows and is reported. A count is the same as that many `1f
 Sizes include padding. Resolve percentages against the inner size of the parent in Flexbox, the
 grid area in Grid, and the column width and inner height of the parent in Masonry. For a
 top-level `box`, use the width and height passed to `resolve_layout()`, which an automatic
-size also fills. The descriptions in `layout.yml` state each rule in full.
+size also fills. Limit a `span` wider than the Grid to its number of columns.
+
+An aspect ratio takes precedence over filling. When one size is set, derive the other. When both are
+automatic, use the side that would fill, or the width if both or neither would. A top-level `box`
+with `aspect_ratio: 2` in 400 × 400 px is therefore 400 × 200 px. In Flexbox, Taffy 0.17.0 stretches
+a child with one set size regardless of its ratio, so do not stretch such a child. The descriptions
+in `layout.yml` state each rule in full.
 
 For three equal columns in 400 px with two 8 px gaps, each column gets 128 px.
 The following fragment describes the layout options on a `box`.

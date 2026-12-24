@@ -100,7 +100,7 @@ def _not_allowed(name: Any, mode: str | None) -> str:
     message = f"Unknown layout property: {_show(name)}"
     if isinstance(name, str) and len(name) <= 30:
         known = [key for key, definition in _DEFINITIONS.items() if definition["x-kind"] == "property"]
-        if matches := get_close_matches(name, known, n=1, cutoff=0.7):
+        if matches := get_close_matches(name.lower(), known, n=1, cutoff=0.7):
             message += f", did you mean {matches[0]}?"
     return message
 

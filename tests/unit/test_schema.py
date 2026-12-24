@@ -361,6 +361,17 @@ def test_errors_stay_short_for_property_names_of_any_size(name):
     assert len(str(error.value)) < 200
 
 
+@pytest.mark.parametrize(("name", "suggestion"), [("Grow", "grow"), ("ROW_GAP", "row_gap"), ("Cols", "columns")])
+def test_suggestion_ignores_case(name, suggestion):
+    with pytest.raises(LayoutError, match=f"did you mean {suggestion}\\?"):
+        validate_child({name: 1}, "flex")
+
+
+def test_descriptions_state_rules_the_schema_cannot_check():
+    assert "takes precedence over filling" in SCHEMA["$defs"]["aspect_ratio"]["description"]
+    assert "limited to the number of columns" in SCHEMA["$defs"]["span"]["description"]
+
+
 def test_schema_is_read_only_at_import(monkeypatch):
     def refuse(*args, **kwargs):
         raise AssertionError("file access")

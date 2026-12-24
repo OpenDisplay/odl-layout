@@ -449,7 +449,7 @@
         "grid",
         "masonry"
       ],
-      "description": "Width divided by height, both including padding. An automatic width or height follows from the other one. It has no effect when both are set. Without it, the two are independent.",
+      "description": "Width divided by height, both including padding. It takes precedence over filling the available space. When only `w` or `h` is set, the other one follows from the ratio. When both are automatic, the side that would fill is used and the other one follows, for example the column width in masonry or the stretched side in flex. The width is used if both sides would fill, as in grid and for a top-level box, or if neither would. In flex, `grow` and `shrink` then change only the size along the direction. The ratio has no effect when `w` and `h` are both set. Without it, the two are independent.",
       "$ref": "#/$defs/ratio"
     },
     "grow": {
@@ -502,7 +502,7 @@
       "x-modes": [
         "grid"
       ],
-      "description": "Number of columns this child covers.",
+      "description": "Number of columns this child covers, limited to the number of columns in the grid.",
       "$ref": "#/$defs/count",
       "default": 1
     },
