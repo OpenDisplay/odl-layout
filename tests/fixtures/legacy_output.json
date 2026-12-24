@@ -1318,7 +1318,7 @@
      "y": 629
     },
     {
-     "align": "center",
+     "align": "left",
      "anchor": "la",
      "parse_colors": true,
      "size": 40,
@@ -1427,7 +1427,7 @@
      "y": 328
     },
     {
-     "align": "center",
+     "align": "left",
      "anchor": "la",
      "parse_colors": true,
      "size": 15,
@@ -1543,7 +1543,7 @@
      "y": 286
     },
     {
-     "align": "center",
+     "align": "left",
      "anchor": "la",
      "parse_colors": true,
      "size": 15,
@@ -1659,7 +1659,7 @@
      "y": 323
     },
     {
-     "align": "center",
+     "align": "left",
      "anchor": "la",
      "parse_colors": true,
      "size": 20,
@@ -3166,7 +3166,7 @@
      "y": 629
     },
     {
-     "align": "center",
+     "align": "left",
      "anchor": "la",
      "parse_colors": true,
      "size": 40,
@@ -3275,7 +3275,7 @@
      "y": 328
     },
     {
-     "align": "center",
+     "align": "left",
      "anchor": "la",
      "parse_colors": true,
      "size": 15,
@@ -3391,7 +3391,7 @@
      "y": 286
     },
     {
-     "align": "center",
+     "align": "left",
      "anchor": "la",
      "parse_colors": true,
      "size": 15,
@@ -3507,7 +3507,7 @@
      "y": 323
     },
     {
-     "align": "center",
+     "align": "left",
      "anchor": "la",
      "parse_colors": true,
      "size": 20,

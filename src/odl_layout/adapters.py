@@ -13,6 +13,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from functools import lru_cache
+from math import ceil
 from typing import Any, Callable
 
 import qrcode
@@ -20,6 +21,7 @@ from odl_renderer import FontManager, TextMetrics, measure_text
 from odl_renderer.coordinates import coerce_number
 from odl_renderer.elements import text as text_element
 from odl_renderer.measure import line_pitch
+from odl_renderer.types import TextSegment
 
 from .errors import LayoutError
 from .ink import icon_ink, lines_ink, union
@@ -138,6 +140,9 @@ class Leaves:
     @staticmethod
     def surely_fits(leaf: PlacedLeaf) -> bool:
         """Return whether a text fits by the size it was placed with. Its ink is no larger, and finding that is slow."""
+        if _is_drawn_in_parts(leaf.element) and leaf.element.get("align", "left") != "left":
+            # The renderer cuts off fractions of a pixel, so a line can end 1 px after the widest one.
+            return False
         return leaf.metrics is not None and leaf.metrics.width <= leaf.box.w and leaf.metrics.height <= leaf.box.h
 
     def required_size(self, leaf: PlacedLeaf, drawn: Box) -> Size:
@@ -183,7 +188,7 @@ class Leaves:
             lines = [text_element.parse_colored_text(line) for line in self._multiline_lines(element)]
             tops = [index * offset_y for index in range(len(lines))]
         else:
-            lines = text_element.split_segments_by_newlines(text_element.parse_colored_text(str(element["value"])))
+            lines = _colored_lines(element)
             spacing = int(coerce_number(element.get("spacing", 5), 5))
             tops, _ = text_element.calculate_multiline_positions(lines, font, spacing)
         drawn = []
@@ -309,7 +314,27 @@ class Leaves:
         for key in ("max_width", "truncate", "y_padding"):
             out.pop(key, None)
         out.update(x=x, y=box.y, anchor="la", size=self._text_px(out.get("size"), "md"))
+        if _is_drawn_in_parts(out):
+            self._align_colored_text(out)
         return out, metrics
+
+    def _align_colored_text(self, out: dict[str, Any]) -> None:
+        """Make the renderer draw a text with colors where it draws one without, given ``x`` of the left edge.
+
+        For plain text, ``align`` only places the shorter lines, and ``x`` is the left edge. With colors, the renderer
+        ends every line at ``x`` for ``right``, and centers it there for ``center``.
+        """
+        share = {"center": 0.5, "right": 1}.get(str(out.get("align")).lower())
+        if share is None:
+            return
+        lines = _colored_lines(out)
+        if len(lines) < 2:
+            out["align"] = "left"
+            return
+        font = self._font(out)
+        widest = max(sum(font.getlength(part.text) for part in parts) for parts in lines)
+        # The renderer cuts off fractions, so round up for the widest line to start at the left edge.
+        out["x"] += ceil(share * widest)
 
     # -- multiline ----------------------------------------------------------
 
@@ -331,6 +356,9 @@ class Leaves:
         out.pop("start_y", None)
         out.pop("y_padding", None)
         out.update(x=box.x, y=box.y, anchor="la", size=self._text_px(out.get("size"), "md"))
+        if _is_drawn_in_parts(out) and "align" in out:
+            # Only with colors does the renderer use it. Then it would draw the lines left of the box.
+            out["align"] = "left"
         return out
 
     # -- icons --------------------------------------------------------------
@@ -455,6 +483,13 @@ def _is_exact(element: dict[str, Any]) -> bool:
 def _is_drawn_in_parts(element: dict[str, Any]) -> bool:
     # Without exact_layout, the renderer takes any text that is not empty for yes, also "false".
     return bool(element.get("parse_colors", False)) and not _is_exact(element)
+
+
+def _colored_lines(element: dict[str, Any]) -> list[list[TextSegment]]:
+    """Return the lines of a ``text`` with colors, split into parts of one color."""
+    parts = text_element.parse_colored_text(str(element["value"]))
+    lines: list[list[TextSegment]] = text_element.split_segments_by_newlines(parts)
+    return lines
 
 
 def _has_icon_of_the_caller(element: dict[str, Any]) -> bool:
