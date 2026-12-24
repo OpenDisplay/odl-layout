@@ -24,6 +24,7 @@ from odl_layout import (
     layout_report,
     text,
 )
+from odl_layout.ink import text_ink
 
 from ..conftest import needs_exact_layout
 
@@ -76,12 +77,40 @@ def ink_reach(element, width):
         {"parse_colors": True, "value": "AB[red]C[/red] yg AB"},
         {"type": "multiline", "delimiter": "|", "offset_y": 31, "value": "ABC|gj|A"},
         {"font": "rbm.ttf", "size": 33},
+        {"value": "mm ABC Kitchen light on", "size": 13, "max_width": 51, "align": "right"},
+        {
+            "value": "mm ABC Kitchen light on",
+            "size": 13,
+            "max_width": 51,
+            "align": "center",
+            "stroke_width": 1,
+            "stroke_fill": "red",
+        },
+        {"value": "mm ABC Kitchen light on", "size": 13, "max_width": 51, "align": "nonsense"},
     ],
 )
 def test_text_that_is_too_large_says_how_far_it_is_drawn(measurer, extra):
     element = label("ABC yg AB") | extra
     size = measurer.measure(element, Constraints(available_width=200, available_height=5))
     assert size.drawn == ink_reach({"offset_y": 0, **element}, 400)
+
+
+def test_drawn_pixels_are_remembered(measurer, monkeypatch):
+    searched = []
+
+    def spy(font, line, x, y, **options):
+        searched.append(line)
+        return text_ink(font, line, x, y, **options)
+
+    monkeypatch.setattr(text, "text_ink", spy)
+
+    def measure(align):
+        return measurer.measure(label("ABC yg AB", max_width=60, align=align), Constraints(available_height=5)).drawn
+
+    drawn = {align: measure(align) for align in ("left", "right")}
+    assert searched == ["ABC", "yg AB"] * 2  # once for each alignment
+    assert {align: measure(align) for align in drawn} == drawn
+    assert len(searched) == 4
 
 
 def test_only_text_that_is_too_large_has_drawn_pixels(measurer):
@@ -386,6 +415,19 @@ def replace_font(tmp_path):
 
     replace("ppb.ttf")
     return replace
+
+
+def test_replaced_font_file_changes_the_drawn_pixels(tmp_path, cache, replace_font):
+    measurer = TextMeasurer([str(tmp_path)], cache=cache)
+
+    def drawn():
+        return measurer.measure(label("ABC yg", 30, font="custom"), Constraints(available_height=5)).drawn
+
+    before = drawn()
+    replace_font("rbm.ttf")
+    after = drawn()
+    assert after != before
+    assert after == TextMeasurer().measure(label("ABC yg", 30, font="rbm.ttf"), Constraints(available_height=5)).drawn
 
 
 @pytest.mark.parametrize("new_measurer", [True, False])
