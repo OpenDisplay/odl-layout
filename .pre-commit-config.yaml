@@ -32,5 +32,5 @@ repos:
         name: third-party notices
         language: system
         entry: uv run python scripts/generate_notices.py --check
-        files: '^(Cargo\.(toml|lock)|THIRD_PARTY_NOTICES\.txt|licenses/crates/.*|scripts/generate_notices\.py)$'
+        files: '^(Cargo\.(toml|lock)|rust-toolchain\.toml|THIRD_PARTY_NOTICES\.txt|licenses/crates/.*|scripts/generate_notices\.py)$'
         pass_filenames: false
