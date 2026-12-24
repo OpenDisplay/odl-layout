@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 import platform
+import re
 import shutil
 import sys
 import sysconfig
@@ -19,6 +20,23 @@ import odl_layout
 from odl_layout import _native
 
 
+def check_notices(notices: str, native: bytes, libraries: list[str]) -> None:
+    """Stop if the wheel contains another standard library or other libraries than its notices say.
+
+    Paths in panic messages of the standard library carry the commit of the Rust release.
+    """
+    listed = re.search(r"^Rust standard library \S+ \(commit ([0-9a-f]{40})\)$", notices, re.MULTILINE)
+    compiled = {commit.decode() for commit in re.findall(rb"/rustc/([0-9a-f]{40})", native)}
+    if not listed or compiled != {listed[1]}:
+        sys.exit(
+            f"The wheel was compiled with Rust commit {sorted(compiled)}, but THIRD_PARTY_NOTICES.txt lists "
+            f"{listed and listed[1]}. Build it with the version in rust-toolchain.toml"
+        )
+    for library in libraries:
+        if not library.startswith("libgcc_s"):
+            sys.exit(f"The wheel contains {library}, which THIRD_PARTY_NOTICES.txt does not list")
+
+
 def main() -> None:
     wheel, record = Path(sys.argv[1]), Path(sys.argv[2])
 
@@ -26,9 +44,16 @@ def main() -> None:
         if shutil.which(tool):
             sys.exit(f"{tool} is on PATH, so this environment does not prove the wheel works without Rust")
 
-    origin = metadata.distribution("odl-layout").read_text("direct_url.json") or "{}"
+    distribution = metadata.distribution("odl-layout")
+    origin = distribution.read_text("direct_url.json") or "{}"
     if not json.loads(origin).get("url", "").endswith(wheel.name):
         sys.exit(f"odl-layout was not installed from {wheel.name}")
+
+    check_notices(
+        distribution.read_text("licenses/THIRD_PARTY_NOTICES.txt") or "",
+        Path(_native.__file__).read_bytes(),
+        [file.name for file in distribution.files or [] if file.parts[0] == "odl_layout.libs"],
+    )
 
     # Exercise the native module and the public API, with every dependency installed.
     rectangles = _native.place_in_columns(400, 3, 8, [50, 20, 30, 10], masonry=True)

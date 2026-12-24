@@ -5,6 +5,7 @@ on:
     branches: [main, studio_v2]
   pull_request:
   workflow_dispatch:
+  workflow_call:  # From candidate.yml, which releases the dist-* artifacts of this workflow
 
 permissions:
   contents: read
@@ -26,7 +27,8 @@ jobs:
       - name: Set up Python ${{ matrix.python-version }}
         run: uv python install ${{ matrix.python-version }}
 
-      - uses: dtolnay/rust-toolchain@stable
+      - name: Install the Rust version in rust-toolchain.toml
+        run: rustup toolchain install --no-self-update
 
       - uses: Swatinem/rust-cache@v2
 
@@ -81,6 +83,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Uses the Rust version in rust-toolchain.toml, also inside its containers.
       - uses: PyO3/maturin-action@v1
         with:
           target: ${{ matrix.target }}
@@ -89,7 +92,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: wheel-${{ matrix.name }}
+          name: dist-${{ matrix.name }}
           path: dist/*.whl
           if-no-files-found: error
 
@@ -120,7 +123,7 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          name: wheel-${{ matrix.platform.name }}
+          name: dist-${{ matrix.platform.name }}
           path: dist
 
       - name: Check in a clean container
@@ -167,7 +170,8 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@v4
 
-      - uses: dtolnay/rust-toolchain@stable
+      - name: Install the Rust version in rust-toolchain.toml
+        run: rustup toolchain install --no-self-update
 
       - name: Build sdist
         run: uv build --sdist
@@ -181,6 +185,6 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: sdist
+          name: dist-sdist
           path: dist/*.tar.gz
           if-no-files-found: error

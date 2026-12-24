@@ -7,6 +7,8 @@ license = "Apache-2.0"
 edition = "2024"
 rust-version = "1.85"
 publish = false
+# Not in the source distribution: it would make rustup download this version for every user.
+exclude = ["/rust-toolchain.toml"]
 
 [lib]
 name = "_native"

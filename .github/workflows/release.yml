@@ -1,29 +1,57 @@
 name: Release Please
 
+# A push to main only maintains the release PR, the tag and the GitHub release. Publishing to PyPI
+# is always requested by a person, with the files that candidate.yml built and somebody tested.
 on:
   push:
     branches:
       - main
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Run id of the Build Release Candidate run"
+        required: true
+      revision:
+        description: "Full commit id the candidate was built from"
+        required: true
+      version:
+        description: "Version to publish, e.g. 0.6.0"
+        required: true
+      hashes:
+        description: "Approved files, as printed by sha256sum: hash filename hash filename"
+        required: true
 
-permissions:
-  contents: write
-  pull-requests: write
-  id-token: write  # For PyPI trusted publishing
+permissions: {}
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 jobs:
   release-please:
+    if: github.event_name == 'push'
+    permissions:
+      contents: write
+      pull-requests: write
     runs-on: ubuntu-latest
+    # One at a time, so that a later push does not see the release PR of an earlier one as untagged.
+    concurrency:
+      group: release-please
     steps:
+      - uses: actions/checkout@v4
+
+      - name: Check that no release PR was left without a tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh pr list --state merged --base main --label "autorelease: pending" \
+            --json number,title,mergeCommit > "$RUNNER_TEMP/pending.json"
+          python3 scripts/release_candidate.py check-pending --revision "$GITHUB_SHA" < "$RUNNER_TEMP/pending.json"
+
       - uses: googleapis/release-please-action@v4
         id: release
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           config-file: .release-please-config.json
-          # Paused until this workflow can publish wheels for every platform.
-          # Do not merge release PRs while paused. Merging one publishes nothing, but later runs
-          # then abort with "untagged, merged release PRs outstanding", and removing this flag
-          # tags that old PR at once.
-          skip-github-release: true
 
       # release-please bumps the version in pyproject.toml but does not refresh
       # uv.lock (which records the project's own version). Left stale, every
@@ -55,35 +83,48 @@ jobs:
             git push origin HEAD
           fi
 
-      # The following steps only run if a release was created
-      - name: Refuse an incomplete release
-        if: ${{ steps.release.outputs.release_created }}
+  publish:
+    # The ref guards against accidents only. The pypi environment is the security boundary.
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: pypi
+    permissions:
+      actions: read  # To download the candidate from its run
+      contents: read
+      id-token: write  # For PyPI trusted publishing
+    env:
+      RUN_ID: ${{ inputs.run_id }}
+      REVISION: ${{ inputs.revision }}
+      VERSION: ${{ inputs.version }}
+      HASHES: ${{ inputs.hashes }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6.1.0
+
+      - name: Check the candidate's run
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          echo "::error::The build below makes a wheel for this runner only. Publish the wheels tested in test.yml instead."
-          exit 1
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" > "$RUNNER_TEMP/run.json"
+          python3 scripts/release_candidate.py check-run --revision "$REVISION" < "$RUNNER_TEMP/run.json"
 
-      - name: Checkout code
-        if: ${{ steps.release.outputs.release_created }}
-        uses: actions/checkout@v4
-
-      - name: Set up Python
-        if: ${{ steps.release.outputs.release_created }}
-        uses: actions/setup-python@v5
+      - name: Download the candidate
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
-          python-version: "3.11"
+          name: candidate
+          path: candidate  # In the workspace: the publish action runs in a container
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
 
-      - name: Install uv
-        if: ${{ steps.release.outputs.release_created }}
-        uses: astral-sh/setup-uv@v4
+      - name: Verify the files against the approved hashes
+        run: |
+          python3 scripts/release_candidate.py verify candidate \
+            --run-id "$RUN_ID" --revision "$REVISION" --version "$VERSION" --hashes "$HASHES"
 
-      - name: Install dependencies
-        if: ${{ steps.release.outputs.release_created }}
-        run: uv sync
-
-      - name: Build package
-        if: ${{ steps.release.outputs.release_created }}
-        run: uv build
+      - name: Verify that the release tag has the candidate's source
+        run: python3 scripts/release_candidate.py check-tag --revision "$REVISION" --version "$VERSION"
 
       - name: Publish to PyPI
-        if: ${{ steps.release.outputs.release_created }}
-        uses: pypa/gh-action-pypi-publish@release/v1
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # v1.14.3
+        with:
+          packages-dir: candidate/dist
