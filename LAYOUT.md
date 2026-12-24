@@ -149,8 +149,7 @@ in `tests/fixtures/chromium.json`, except where noted, and a test that notices w
   normal automatic width can do so too, so the row can be wider than needed.
 - **Wrapping columns:** their automatic width can differ by about the width of a word.
 - **Words wider than a column:** a text is measured at the width of the column before its longest
-  word widens it. Its frame can then be some lines higher than needed. With a word wider than the
-  `max_w` of the text itself, it can also be a line too low, without a case.
+  word widens it. Its frame can then be some lines higher than needed.
 - **Percentage heights:** one that acts as `auto` is also stretched like `auto`. CSS does not
   stretch it. Nested boxes with percentage heights whose own height follows from their content can
   differ too, without a case.
