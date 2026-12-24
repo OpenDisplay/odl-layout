@@ -9,19 +9,57 @@ The [engine backlog](LAYOUT_BACKLOG.md) is outside the initial release.
 
 - [ ] **Packaging.** Build a small wheel and prove it loads on amd64 and aarch64.
       Verify that importing and using existing layouts works without the native module.
-- [ ] **Measurement.** Use renderer metrics at the available width. Preserve explicit
-      breaks, wrap plain text and report failure to fit at the readable minimum. Bound
+- [ ] **Measurement.** Use the shared `odl_renderer.measure_text()` API at the available
+      width. Let the renderer handle wrapping, explicit breaks, spacing, baselines,
+      line limits, truncation and existing color markup consistently with drawing.
+      Opt into the new behavior for automatic layouts. Fit text using those metrics
+      and report failure to fit at the readable minimum. Bound
       the text cache by bytes. Include the text, constraints, font identity, size and
       shaping settings in cache keys. Invalidate changed fonts. Test changing digits
       and long labels. Keep legacy rendering unchanged.
 - [ ] **Warnings.** Expose overflowing frames and known text overflow by stable node id.
-      Retain visible overhang. Report only measurable bounds, without claiming to
-      detect every painted pixel.
-- [ ] **Geometry.** Implement the [binding contract](#binding-contract) and layout
+      Include a diagnostic code and axis. Report available, required and excess
+      pixels when measurable. Leave unknown measurements absent. Keep existing
+      report types and legacy placement behavior compatible.
+- [ ] **Schema.** Define the [layout properties](#layout-properties) in YAML and generate
+      JSON Schema. Test valid and invalid examples and check for stale generated output.
+- [ ] **Geometry.** Implement the [public API](#public-geometry-api), binding and layout
       properties below. Resolve nested frames before drawing. Return positions and
       sizes by stable id. Keep the style input separate from computed frames.
 - [ ] **Verification.** Run compatibility, geometry, packaging and memory tests.
       Document the Python API and provide reusable examples for all three modes.
+
+## Public geometry API
+
+Add `resolve_layout(tree, width, height, *, measure)` to `odl-layout`. It computes geometry
+without drawing or emitting ODL. Return rectangles keyed by stable node id, overflow
+diagnostics, unplaced node ids and measurement warnings. Keep the input tree unchanged.
+
+Return each placed node as an integer `Box(x, y, w, h)` in pixels from the request
+root's top-left origin (0, 0). Include all ancestor offsets, padding and gaps. Right
+and bottom edges are exclusive. Keep fractional coordinates through layout, then
+round absolute edges once and subtract the rounded edges to get widths and heights.
+Use the same rounded pixel for every shared edge. Test nested padded boxes and odd
+widths for gaps, overlaps and drift.
+
+For each unplaced id, omit the box and return a diagnostic with that id and a reason
+code. Never invent a zero rectangle. Test unplaced nodes separately from overflow.
+
+A placed child that overflows a `box` keeps its rectangle and remains visible. Report
+overflow separately from unplaced ids. Never drop or clip a child solely for crossing
+an automatic container boundary. Test both axes in all three modes. Report measurable
+geometry without claiming pixel-level ink detection.
+
+Define a typed synchronous callback `measure(leaf, constraints) -> MeasuredSize`.
+For each axis, supply the known size in pixels if determined and the available
+space as a pixel limit, min-content or max-content. Distinguish zero from unknown.
+Return finite, nonnegative width and height in pixels, allowing fractional values.
+Use only prepared data. Keep work bounded and exclude network, provider and Home Assistant
+calls. The engine may repeat measurement under different constraints.
+
+Keep the signatures and results of `layout()` and `layout_report()` compatible. Share
+geometry computation where applicable. Test that equivalent trees produce matching
+frames and diagnostics and that existing payloads still produce identical ODL.
 
 ## Binding contract
 
@@ -32,6 +70,21 @@ The result contains each node’s position and size. Keep Taffy types and raw CS
 The caller provides measured leaves. The binding does no data fetching or drawing.
 
 ## Layout properties
+
+Keep reusable property definitions in YAML under `schema/`. Define types, allowed values,
+units, ranges, defaults, required fields, applicable modes and container or child roles.
+Use the same definitions for Python validation and generated JSON Schema for external
+tools. Version the layout schema independently of the Python package. Declare its
+version once in YAML and carry it into the generated schema. Keep dashboard and
+editor policies in consumers.
+
+Ship both the YAML definitions and generated JSON Schema as package resources in
+the pure Python wheel. Document how consumers read them offline. In CI, regenerate
+the schema and reject stale output. Install the wheel in a clean environment outside
+the source checkout without the native module. Verify both resources are readable
+and match the source definitions and schema version.
+
+Test defaults, invalid combinations and unknown fields against both validation paths.
 
 | Mode | Initial support |
 |---|---|
@@ -60,22 +113,28 @@ gap: 8
 
 ## Packaging
 
-Keep the Rust binding in the `odl-layout` repository and publish it as a separate Python
-package named `odl-taffy`. This keeps `odl-layout` pure Python. Only `odl-taffy` adds compiled
-code.
+Keep two independently versioned Python packages in this repository.
 
-- **Platforms:** Home Assistant builds only for amd64 and aarch64, so ARMv7 is not required
-  there. The build matrix of `epaper-dithering`, which already ships Rust to the same users,
-  still covers it.
-- **Wheels:** one stable-ABI wheel per platform, for glibc and musl Linux, macOS and Windows.
-  Users never need Rust. The proof-of-concept library is 836 KB uncompressed.
+- Keep the pure Python Hatchling project at the root with its existing schema, source
+  and tests. Put the Rust binding in `odl-taffy/` with its own `pyproject.toml`,
+  `Cargo.toml`, `Cargo.lock`, `src/` and `tests/`. Use PyO3 and Maturin to wrap Taffy.
+- Configure separate Release Please paths and versions. Keep `test.yml` and
+  `release.yml` for the root and add `native-test.yml` and `native-release.yml` for
+  the binding. Build and release only changed packages. Publish approved, tested
+  artifacts through PyPI trusted publishing without rebuilding them.
+- Test wheel installation and import without Rust on Linux amd64 and aarch64 with
+  both glibc and musl, plus Windows x64 and Apple Silicon macOS for development.
+  Use the stable ABI where supported.
 - **If the wheel is missing:** `odl-taffy` is loaded only when a payload contains a `box`.
   Existing layouts keep working, and a `box` fails with a clear message. It never falls back to
   an approximation.
 
 ## Testing
 
-- **Compatibility:** byte-identical element lists and PNGs for every existing example.
+- **Compatibility:** compare legacy geometry, ODL element lists, image dimensions and
+  decoded pixels exactly against approved platform fixtures. Ignore PNG compression
+  and metadata. Review and approve intentional changes before updating fixtures.
+  Keep new automatic layouts separate from legacy cases.
 - **Reference:** a script renders equivalent HTML in Chrome and stores the box coordinates as
   JSON. Normal test runs compare numbers and need no browser. Chrome is a developer tool only
   and never draws anything a display shows.
