@@ -11,9 +11,10 @@ from .measure import Constraints, ContentSize, MeasuredSize, MeasureLeaf
 from .schema.resources import SCHEMA
 from .schema.validation import show_value
 
-# A leaf inside a few boxes is measured about 11 times, so this is enough for the largest tree. Every
-# level of alternating rows and columns that wrap can double the work, which this stops within a second.
-MAX_MEASUREMENTS = 100_000
+# Children that boxes lay out, where a call of `measure` counts as five and eight tracks of a grid as one. Boxes
+# inside boxes that wrap are laid out again and again, up to twice as often per level, so the size of a tree says
+# little about its work.
+MAX_WORK = 3_000_000
 
 # A thousand times larger than a large display. Above this, 32-bit numbers no longer hold tenths of a pixel.
 MAX_COORDINATE = 1_000_000
@@ -72,7 +73,10 @@ class Edges(NamedTuple):
 
 
 Frame = tuple[tuple[float, float, float, float], tuple[float, float]]
-"""Edges of a node, and for a measured leaf the size of its content in that frame."""
+"""Edges of a node, and for a measured leaf how far its content reaches from the left and top of that frame."""
+
+Content = tuple[tuple[float, float], tuple[float, float]]
+"""Size of the content of a leaf, and how far what is drawn of it reaches."""
 
 
 class Leaf(NamedTuple):
@@ -94,12 +98,12 @@ class GeometryEngine:
         """Return the frame of every node, in the order given.
 
         Raises:
-            LayoutError: If the tree needs too many measurements, a frame is too far away or a measured
+            LayoutError: If the tree needs too much work, a frame is too far away or a measured
                 size is invalid.
         """
-        frames = _native.compute(self._nodes, width, height, self._measure, MAX_MEASUREMENTS)
+        frames = _native.compute(self._nodes, width, height, self._measure, MAX_WORK)
         if frames is None:
-            raise LayoutError(f"The layout needs more than {MAX_MEASUREMENTS} measurements")
+            raise LayoutError("The layout needs too much work, use fewer nodes or fewer boxes inside boxes that wrap")
         for edges, _ in frames:
             if not all(abs(edge) <= MAX_COORDINATE for edge in edges):  # also false for NaN
                 raise LayoutError(f"The layout extends beyond {MAX_COORDINATE} pixels")
@@ -112,7 +116,7 @@ class GeometryEngine:
         known_height: float | None,
         available_width: float | str,
         available_height: float | str,
-    ) -> tuple[float, float]:
+    ) -> Content:
         node_id, node = self._leaves[index]
         constraints = Constraints(
             available_width=_available(available_width),
@@ -123,7 +127,16 @@ class GeometryEngine:
         size = self._measure_leaf(node, constraints)
         if not isinstance(size, MeasuredSize):
             raise LayoutError(f"{node_id}: measure must return a MeasuredSize, got {type(size).__name__}")
-        return _measured(node_id, "width", size.width), _measured(node_id, "height", size.height)
+        content = _measured(node_id, "width", size.width), _measured(node_id, "height", size.height)
+        if size.drawn is None:
+            return content, content
+        if not isinstance(size.drawn, tuple) or len(size.drawn) != 2:
+            raise LayoutError(f"{node_id}: drawn must be a pair of numbers, got {show_value(size.drawn)}")
+        drawn_width, drawn_height = size.drawn
+        return content, (
+            _measured(node_id, "drawn width", drawn_width),
+            _measured(node_id, "drawn height", drawn_height),
+        )
 
 
 def _available(space: float | str) -> float | ContentSize:

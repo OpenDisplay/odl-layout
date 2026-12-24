@@ -25,10 +25,8 @@ The [engine backlog](LAYOUT_BACKLOG.md) is outside the initial release.
       report types and legacy placement behavior compatible.
 - [x] **Schema.** Define the [layout properties](#layout-properties) in YAML and generate
       JSON Schema. Test valid and invalid examples and check for stale generated output.
-- [ ] **Geometry.** The public API, the binding, its limits and Flexbox are done, see
-      [Automatic geometry](README.md#automatic-geometry). Grid, Masonry and `aspect_ratio` are
-      open. With a percentage as minimum size, Taffy can still make a box smaller than its
-      padding, which is reported as overflow. Implement the [public API](#public-geometry-api), binding and layout
+- [x] **Geometry.** Flexbox, Grid, Masonry and `aspect_ratio` are done, see
+      [Automatic geometry](README.md#automatic-geometry). See the [known differences from CSS](#known-differences-from-css). Implement the [public API](#public-geometry-api), binding and layout
       properties below. Resolve nested frames before drawing. Return positions and
       sizes by stable id. Keep the style input separate from computed frames.
 - [ ] **Verification.** Run compatibility, geometry, packaging and memory tests.
@@ -53,7 +51,8 @@ code. Never invent a zero rectangle. Test unplaced nodes separately from overflo
 A placed child that overflows a `box` keeps its rectangle and remains visible. Report
 overflow separately from unplaced ids. Never drop or clip a child solely for crossing
 an automatic container boundary. Test both axes in all three modes. Report measurable
-geometry without claiming pixel-level ink detection.
+geometry. The callback can say how far the drawn pixels of a leaf reach, which then decides
+its overflow.
 
 Define a typed synchronous callback `measure(leaf, constraints) -> MeasuredSize`.
 For each axis, supply the known size in pixels if determined and the available
@@ -122,7 +121,9 @@ size also fills. Limit a `span` wider than the Grid to its number of columns.
 An aspect ratio takes precedence over filling. When one size is set, derive the other. When both are
 automatic, use the side that would fill, or the width if both or neither would. A top-level `box`
 with `aspect_ratio: 2` in 400 × 400 px is therefore 400 × 200 px. In Flexbox, Taffy 0.17.0 stretches
-a child with one set size regardless of its ratio, so do not stretch such a child. The descriptions
+a child with one set size regardless of its ratio, so do not stretch such a child. It also cannot
+stretch one in a box that wraps, because the height of the lines is not known beforehand. The width
+is used there. A limit in pixels on one side also limits the other. The descriptions
 in `layout.yml` state each rule in full.
 
 For three equal columns in 400 px with two 8 px gaps, each column gets 128 px.
@@ -133,6 +134,30 @@ display: grid
 columns: [1fr, 1fr, 1fr]
 gap: 8
 ```
+
+## Known differences from CSS
+
+The adapter around Taffy 0.17.0 (`rust/tree.rs`) fits the width of boxes to the available
+space, applies the limits of growing boxes after their content size, lets columns wrap at the
+height they got and keeps a height that follows the content independent of the space. These differences from Chrome 148 remain. Each has a case with a `difference`
+in `tests/fixtures/chromium.json`, except where noted, and a test that notices when it changes.
+
+- **Weights below 1:** when the `grow` weights add up to less than 1, they share the space that is
+  left beside the set sizes of the other children, even if a minimum makes one of those larger.
+- **Limits inside a wrapping row:** its smallest width ignores the `max_w` of its children, so the
+  row can be wider than needed.
+- **Wrapping columns:** their automatic width can differ by about the width of a word.
+- **Words wider than a column:** a text is measured at the width of the column before its longest
+  word widens it. Its frame can then be some lines higher than needed.
+- **Row spans over automatic rows:** a tall child makes all rows it covers higher by the same amount.
+  Chrome can leave more of it to rows without other children.
+- **Percentage heights:** one that acts as `auto` is also stretched like `auto`. CSS does not
+  stretch it. Nested boxes with percentage heights whose own height follows from their content can
+  differ too, without a case.
+- **Percentage minimum:** a box with a percentage as `min_w` or `min_h` can get smaller than its
+  padding, which is reported as overflow. `tests/unit/test_geometry.py` covers this.
+- **Aspect ratio:** it takes precedence over filling, which CSS does not do. Chrome is no reference
+  for it, so `tests/unit/test_geometry.py` checks the rules above.
 
 ## Packaging
 
@@ -164,7 +189,9 @@ Ship the Python code and the Rust binding as one package, `odl-layout`, with one
   Keep new automatic layouts separate from legacy cases.
 - **Reference:** a script renders equivalent HTML in Chrome and stores the box coordinates as
   JSON. Normal test runs compare numbers and need no browser. Chrome is a developer tool only
-  and never draws anything a display shows.
+  and never draws anything a display shows. This is
+  [`scripts/generate_references.py`](scripts/generate_references.py), with the cases in
+  `tests/fixtures/chromium.json`. It also covers Masonry, for which Chrome 148 needs a flag.
 - **Properties:** record the seed and failing tree. Check shared edges in gapless tilings,
   non-overlap for automatic Grid and Masonry placement and exact repeatability.
 - **Lean layouts:** test normal wrapping, Grid spans and odd widths, Masonry packing,
@@ -203,8 +230,8 @@ Home Assistant environment.
 
 A throwaway binding over Taffy 0.17.0 matched Chrome 148 within 0.05 px on all five test
 layouts. They covered nested grid and flex, row and column spans, `fr`, `minmax()`,
-`auto-fill`, `fit-content()`, wrapping, auto margins and measured text. Masonry still needs
-its own reference tests.
+`auto-fill`, `fit-content()`, wrapping, auto margins and measured text. Masonry has
+its own reference tests now.
 
 | | Stretchable 1.1.8 | Taffy 0.17.0, own binding | `odl-layout` today |
 |---|---|---|---|

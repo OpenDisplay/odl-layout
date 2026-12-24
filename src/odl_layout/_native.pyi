@@ -2,16 +2,16 @@
 
 from collections.abc import Callable
 
-from .geometry_engine import Frame, StyledNode
+from .geometry_engine import Content, Frame, StyledNode
 
 def compute(
     nodes: list[StyledNode],
     width: float,
     height: float,
-    measure: Callable[[int, float | None, float | None, float | str, float | str], tuple[float, float]],
-    max_measurements: int,
+    measure: Callable[[int, float | None, float | None, float | str, float | str], Content],
+    max_work: int,
 ) -> list[Frame] | None:
-    """Compute the frame of every node, or return ``None`` after ``max_measurements``.
+    """Compute the frame of every node, or return ``None`` after ``max_work``.
 
     ``nodes`` holds the root first and every parent before its children. The GIL is released except during
     ``measure(index, known_width, known_height, available_width, available_height)``, where an available

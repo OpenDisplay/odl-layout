@@ -561,8 +561,13 @@ per render, so that it notices fonts added to a directory. A replaced font file 
 ## Automatic geometry
 
 `resolve_layout()` computes where the parts of a [`box`](LAYOUT.md) go, without drawing them. It is separate from
-`layout()`, which does not accept `box` yet. For now it supports `display: flex`. `grid`, `masonry` and `aspect_ratio`
-are refused.
+`layout()`, which does not accept `box` yet. A `box` arranges its children in one of three modes:
+
+| `display` | Arrangement                                                                                     |
+|-----------|-------------------------------------------------------------------------------------------------|
+| `flex`    | In a row or a column, optionally wrapping, with `grow`, `shrink`, `justify` and `align`         |
+| `grid`    | Into the next free cells of `columns` and `rows`, from left to right, over `span` and `row_span` |
+| `masonry` | Each into the shortest of its `columns`, below what is there                                    |
 
 ```python
 from odl_layout import MeasuredSize, resolve_layout
@@ -593,6 +598,10 @@ result.boxes["history"]  # Box(x=8, y=32, w=184, h=80)
 - Every node needs a `type` and a unique `id`. A `box` has only `visible`, `children` and the properties of the
   [layout schema](#layout-schema). Any other type is a leaf. It takes the schema's child properties, such as `w` or
   `grow`, and `resolve_layout()` ignores its other fields.
+- Columns and rows keep their share whatever they hold, so a wide child overflows its column.
+- In `masonry`, the next child goes into the next of several equally short columns, starting again at the left.
+- `aspect_ratio` takes precedence over filling the available space. A limit in pixels on one side then also limits the
+  other. One in percent may limit only its own side.
 - Sizes are pixels or percentages. Size tokens such as `md` belong to `layout()`.
 - The tree is never changed, and templates in it are not evaluated.
 - An invalid tree raises `LayoutError`, naming the node and field.
@@ -606,7 +615,7 @@ result.boxes["history"]  # Box(x=8, y=32, w=184, h=80)
 | `code`       | `node_id`         | Meaning                                                          |
 |--------------|-------------------|------------------------------------------------------------------|
 | `"children"` | A box             | Its children need more than the space inside its padding         |
-| `"content"`  | A leaf            | Its content, measured in its final frame, is larger than the frame |
+| `"content"`  | A leaf            | What it draws in its final frame is larger than the frame        |
 | `"root"`     | The top-level box | It is larger than the `width` and `height` passed                |
 
 Overflow never moves, cuts or drops a node. Positions can be negative, because centered children that do not fit hang
@@ -614,14 +623,22 @@ out on both sides. Nodes that share an edge share its pixel, so equal children c
 
 `measure(leaf, constraints)` returns the size of a leaf. `constraints` holds the known `width` and `height`, or `None`,
 and the space per axis: pixels or a `ContentSize`. It is called several times per leaf, finally with the size of the
-frame as the available space. Return what the content needs there, and a larger size is reported as overflow.
-[`TextMeasurer.measure`](#measuring-and-fitting-text) does this for text. Exceptions in the callback reach the caller
-unchanged.
+frame as the available space. Return what the content needs there, and a larger size is reported as overflow. If less
+of it is visible, add `drawn=(width, height)`: how far the drawn pixels reach from the top left corner of the content.
+Then only those count as overflow. `drawn` never moves anything. [`TextMeasurer.measure`](#measuring-and-fitting-text)
+does all this for text, whose letters often end well above the bottom of their line. Exceptions in the callback reach
+the caller unchanged.
 
 `resolve_layout()` is synchronous, releases the GIL while it computes and can run in several threads, or inside its own
 callback. A layout has at most 5000 nodes and 32 levels, including those of the layouts whose callback it runs in.
-Sizes go up to 10 000 px. A layout that needs more than 100 000 measurements, or extends beyond 1 000 000 px, raises
-`LayoutError`.
+The `row_span` of all children of a grid can add up to at most 9999. Sizes go up to 10 000 px. A layout that extends beyond 1 000 000 px raises `LayoutError`.
+
+The work of a layout is limited too, because boxes inside boxes that wrap can be laid out thousands of times. The limit
+counts the children that boxes lay out, the tracks of grids and the calls of `measure`, not the time, so the same tree gives the same answer
+on every computer. On a PC the engine reaches it in less than a second and raises `LayoutError`. An ordinary layout of
+5000 nodes needs less than a fifth of it. The time spent inside `measure` is not limited: measuring a text of 300 words
+can take 10 ms, and a leaf is measured several times. `TextMeasurer` remembers its results, so mainly the first
+time at each width counts. Keep long texts few, or limit them in your callback.
 
 ## Mixing with plain ODL
 
@@ -649,8 +666,8 @@ image = await generate_image(width=width, height=height, elements=elements, font
 
 The properties of the [`box` container](LAYOUT.md) are defined in
 [`layout.yml`](src/odl_layout/schema/layout.yml). A JSON Schema (draft 2020-12) is generated from it. Both files ship
-in the package, so tools can read them offline. `resolve_layout()` accepts the Flexbox ones, `layout()` does not accept
-`box` yet.
+in the package, so tools can read them offline. `resolve_layout()` accepts all of them, `layout()` does not accept `box`
+yet.
 
 ```python
 from odl_layout.schema import definitions_yaml, json_schema, schema_version, validate_child, validate_container

@@ -1,6 +1,7 @@
 //! Private Taffy binding for `odl_layout`. Nothing here is public API.
 
 mod geometry;
+mod tree;
 
 use pyo3::prelude::*;
 
@@ -21,8 +22,8 @@ mod _native {
         width: f32,
         height: f32,
         measure: Py<PyAny>,
-        max_measurements: usize,
+        max_work: usize,
     ) -> PyResult<Option<Vec<geometry::Frame>>> {
-        geometry::compute(py, nodes, width, height, measure, max_measurements)
+        geometry::compute(py, nodes, width, height, measure, max_work)
     }
 }
