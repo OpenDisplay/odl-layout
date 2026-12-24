@@ -5,6 +5,7 @@ import gc
 import math
 import sys
 import threading
+import time
 import weakref
 from concurrent.futures import ThreadPoolExecutor
 
@@ -219,6 +220,20 @@ def test_known_zero_and_unknown_sizes_reach_the_callback():
     assert seen["fixed"][-1] == Constraints(available_width=50, available_height=40)
 
 
+def test_sizes_are_never_negative_in_the_callback():
+    seen = []
+
+    def measure(node, constraints):
+        seen.append(constraints)
+        return MeasuredSize(30, 10)
+
+    inner = flex("inner", leaf("a", h="50%"), max_h=5, padding=[20, 0, 0, 40])
+    resolve(flex("root", flex("row", inner), direction="column"), measure=measure)
+    sizes = [size for c in seen for size in (c.width, c.height, c.available_width, c.available_height)]
+    assert 0 in sizes
+    assert all(size >= 0 for size in sizes if isinstance(size, float))
+
+
 def test_fractional_content_is_kept_until_the_edges_are_rounded():
     tree = flex("root", leaf("a", 10.4, 1), leaf("b", 10.4, 1), leaf("c", 10.4, 1), align="start")
     result = frames(tree)
@@ -271,6 +286,32 @@ def test_text_measurer_is_a_callback():
     assert {(o.node_id, o.code, o.axis) for o in narrow.overflows} >= {("text", OverflowCode.CONTENT, "width")}
 
 
+@needs_exact_layout
+@pytest.mark.parametrize(("height", "missing"), [(28, 0), (21, 0), (20, 1), (15, 6)])
+def test_text_overflows_where_its_letters_end(height, missing):
+    # The line is 28 pixels high, but the letters end 21 pixels below its top.
+    text = {"type": "text", "id": "text", "value": "ABC", "size": 20, "h": height}
+    result = resolve(flex("root", text, align="start"), measure=TextMeasurer().measure)
+    assert result.boxes["text"].h == height
+    assert [(o.axis, o.available, o.required) for o in result.overflows] == (
+        [("height", height, 21)] if missing else []
+    )
+
+
+@needs_exact_layout
+@pytest.mark.parametrize("align", ["start", "center", "end", "stretch"])
+def test_a_row_wraps_its_text_however_the_column_aligns_it(align):
+    text = {"type": "text", "id": "text", "value": "The heating is on until seven", "size": 20}
+    row = flex("row", flex("icon", w=24, h=24, shrink=0), text, gap=6)
+    result = resolve(
+        flex("root", row, flex("next", h=5), direction="column", align=align), 160, 200, TextMeasurer().measure
+    )
+    assert result.overflows == []
+    assert result.boxes["row"].x == 0
+    assert result.boxes["row"].w == 160
+    assert result.boxes["text"].h > 40
+
+
 # -- hidden nodes -----------------------------------------------------------
 
 
@@ -319,6 +360,22 @@ def test_centered_children_hang_out_on_both_sides():
 def test_content_larger_than_its_frame():
     result = resolve(flex("root", leaf("a", 70, 184, w=100, h=160)))
     assert result.overflows == [GeometryOverflow("a", OverflowCode.CONTENT, "height", 160, 184)]
+
+
+def test_drawn_pixels_decide_the_report_but_not_the_frames():
+    def lay_out(drawn):
+        tree = flex("root", leaf("a", w=20, h=10), leaf("b"), align="start")
+        return resolve(tree, measure=lambda node, constraints: MeasuredSize(30, 25, drawn))
+
+    unknown = lay_out(None)
+    assert unknown.overflows == [
+        GeometryOverflow("a", OverflowCode.CONTENT, "width", 20, 30),
+        GeometryOverflow("a", OverflowCode.CONTENT, "height", 10, 25),
+    ]
+    assert lay_out((20.4, 10)).overflows == []
+    assert lay_out((0, 0)).overflows == []
+    assert lay_out((19, 12)).overflows == [GeometryOverflow("a", OverflowCode.CONTENT, "height", 10, 12)]
+    assert lay_out((19, 12)).boxes == lay_out((900, 900)).boxes == unknown.boxes
 
 
 def test_top_level_box_larger_than_the_request():
@@ -397,6 +454,10 @@ def test_measure_must_be_callable():
         (MeasuredSize(10, -1), "a: measured height must be from 0 to 1000000, got -1"),
         (MeasuredSize(math.nan, 10), "a: measured width must be from 0 to 1000000, got nan"),
         (MeasuredSize(10, math.inf), "a: measured height must be from 0 to 1000000, got inf"),
+        (MeasuredSize(10, 10, 5), "a: drawn must be a pair of numbers, got 5"),
+        (MeasuredSize(10, 10, (1, 2, 3)), "a: drawn must be a pair of numbers"),
+        (MeasuredSize(10, 10, (-1, 2)), "a: measured drawn width must be from 0 to 1000000, got -1"),
+        (MeasuredSize(10, 10, (1, None)), "a: measured drawn height must be a number, got NoneType"),
         (MeasuredSize(10**5000, 10), "a: measured width must be from 0 to 1000000"),
     ],
 )
@@ -462,14 +523,74 @@ def test_largest_layout():
     assert len(resolve(tree, 1000, 1000).boxes) == geometry.MAX_NODES
 
 
-def test_a_tree_that_makes_the_engine_repeat_itself_is_stopped():
-    # Every wrapping level doubles the work for the level inside it.
-    tree = leaf("leaf", 10, 10)
-    for level in range(geometry.MAX_DEPTH - 1):
-        direction = ["row", "column"][level % 2]
-        tree = flex(f"box{level}", tree, leaf(f"leaf{level}", 5, 5), wrap=True, direction=direction)
-    with pytest.raises(LayoutError, match="more than 100000 measurements"):
-        resolve(tree)
+def repeating(depth, width, wrap=True):
+    """Boxes that make the engine lay out the ``width`` boxes in the middle again and again."""
+    row = {"direction": "row", "wrap": wrap, "max_w": "70%", "grow": 1, "gap": 3}
+    column = {"direction": "column", "wrap": wrap, "min_w": "30%", "max_w": "70%", "grow": 1, "shrink": 0.5}
+    children = [flex(f"n{i}", h=1, max_w=50) for i in range(width)]
+    for level in range(depth):
+        beside = [flex(f"beside{level}", h=1)] if level % 2 else []
+        properties = {**column, "padding": 2} if level % 2 else row
+        children = [flex(f"box{level}", *children, **properties), *beside]
+    return flex("root", *children)
+
+
+@pytest.mark.parametrize(("depth", "width"), [(20, 1000), (30, 1000), (30, 4900)])
+def test_a_tree_that_makes_the_engine_repeat_itself_is_refused(depth, width):
+    tree = repeating(depth, width)
+    started = time.thread_time()
+    with pytest.raises(LayoutError, match="needs too much work, use fewer nodes or fewer boxes inside boxes that wrap"):
+        resolve(tree, 800, 480)
+    assert time.thread_time() - started < 5  # about 0.2 seconds, but CI machines are slow
+
+
+def test_calls_of_the_callback_count_as_work():
+    calls = []
+
+    def measure(node, constraints):
+        calls.append(node)
+        return MeasuredSize(5, 5)
+
+    children = [leaf(f"n{i}") for i in range(4000)]
+    for level in range(30):
+        children = [
+            flex(f"box{level}", *children, leaf(f"leaf{level}"), wrap=True, direction=["row", "column"][level % 2])
+        ]
+    with pytest.raises(LayoutError, match="too much work"):
+        resolve(flex("root", *children), measure=measure)
+    assert len(calls) <= geometry_engine.MAX_WORK / 5
+
+
+def test_the_limit_counts_work_and_not_time(monkeypatch):
+    def works(limit, seconds=0):
+        def measure(node, constraints):
+            time.sleep(seconds)
+            return MeasuredSize(30, 10)
+
+        monkeypatch.setattr(geometry_engine, "MAX_WORK", limit)
+        try:
+            resolve(flex("top", repeating(4, 3), leaf("a")), measure=measure)
+        except LayoutError:
+            return False
+        return True
+
+    enough = next(limit for limit in range(1, 10_000) if works(limit))
+    assert enough > 50
+    assert works(enough, seconds=0.01)
+    assert not works(enough - 1)
+
+
+@pytest.mark.parametrize("wrap", [False, True])
+@pytest.mark.parametrize("align", ["stretch", "center"])
+def test_ordinary_trees_of_every_size_are_far_from_the_limit(monkeypatch, wrap, align):
+    monkeypatch.setattr(geometry_engine, "MAX_WORK", geometry_engine.MAX_WORK // 3)
+    rows = [
+        flex(f"row{y}", *[leaf(f"n{x}-{y}", 7, 5, grow=1) for x in range(6)], gap=2, padding=1, wrap=wrap)
+        for y in range(700)
+    ]
+    cards = [flex(f"card{i}", *rows[i : i + 7], direction="column") for i in range(0, 700, 7)]
+    tree = flex("root", *cards[:98], direction="column", align=align)
+    assert len(resolve(tree, 800, 480).boxes) == 1 + 98 + 98 * 7 * 7
 
 
 def test_sizes_that_grow_with_every_level_are_refused():

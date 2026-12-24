@@ -20,13 +20,13 @@ from .schema.resources import SCHEMA
 from .schema.validation import validate_child, validate_container
 from .units import Box
 
-# Far more than a display can show. Laying out this many nodes takes a fraction of a second and a few
-# megabytes, so a runaway template cannot stall or fill the process.
+# Far more than a display can show. It limits the memory, to a few megabytes. How long a layout takes depends
+# more on how its boxes are nested than on their number, and `MAX_WORK` limits that.
 MAX_NODES = 5000
 
 # The engine calls itself for every level. At this depth it needs less than 256 KiB of stack, while the
-# smallest thread stacks in use are 512 KiB. Layouts started inside `measure` share the limit, because
-# they share the stack.
+# smallest thread stacks in use are 512 KiB. `MAX_WORK` limits the work of deep trees. Layouts started inside
+# `measure` share the limit, because they share the stack.
 MAX_DEPTH = 32
 
 # The limit of the schema for a size in pixels.
@@ -48,7 +48,8 @@ class OverflowCode(StrEnum):
     CHILDREN = "children"
     """The children of a box need more than its space inside the padding."""
     CONTENT = "content"
-    """The content of a leaf, as measured in its final frame, is larger than that frame."""
+    """The content of a leaf, as measured in its final frame, is larger than that frame. If ``measure`` says what is
+    drawn of it, only that counts."""
     ROOT = "root"
     """The top-level box is larger than the size passed to :func:`resolve_layout`."""
 
@@ -116,7 +117,8 @@ def resolve_layout(tree: dict[str, Any], width: float, height: float, *, measure
         measure: Returns the size of a leaf under given constraints, see :class:`odl_layout.Constraints`. It
             is called several times per leaf and gets the leaf from ``tree`` itself, which it must not change.
             In the last call for a leaf the available space is its final frame. A larger size is reported as
-            overflow. Exceptions reach the caller unchanged.
+            overflow, or only what is drawn of it with :attr:`MeasuredSize.drawn`. Exceptions reach the caller
+            unchanged.
 
     Raises:
         LayoutError: If the tree, a size or a measured size is invalid, or a limit is exceeded.
