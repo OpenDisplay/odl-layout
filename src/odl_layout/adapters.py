@@ -18,6 +18,7 @@ from typing import Any, Callable
 import qrcode
 from odl_renderer import FontManager, TextMetrics, measure_text
 from odl_renderer.coordinates import coerce_number
+from odl_renderer.elements import text as text_element
 from odl_renderer.measure import line_pitch
 
 from .errors import LayoutError
@@ -110,6 +111,9 @@ class Leaves:
     def drawn_box(self, leaf: PlacedLeaf) -> Box | None:
         """Return the pixels a placed leaf covers, or None if that is nothing or cannot be known."""
         element, box = leaf.element, leaf.box
+        if _has_icon_of_the_caller(element):
+            # Its ink is unknown, but none of it comes before its frame.
+            return Box(box.x, box.y, 1, 1)
         match element["type"]:
             case "text" | "multiline":
                 return self._drawn_text(leaf)
@@ -155,9 +159,8 @@ class Leaves:
 
     def _drawn_text(self, leaf: PlacedLeaf) -> Box | None:
         element = leaf.element
-        if coerce_bool(element.get("parse_colors", False)) and not _is_exact(element):
-            # The renderer places the parts of such a text by rules of its own.
-            return None
+        if _is_drawn_in_parts(element):
+            return self._drawn_parts(element)
         font, stroke_width = self._font(element), _stroke_width(element)
         x, y, anchor = element["x"], element["y"], "la"
         if _is_exact(element):
@@ -174,6 +177,25 @@ class Leaves:
             for index, line in enumerate(texts)
         )
         return union([line for line in lines if line is not None])
+
+    def _drawn_parts(self, element: dict[str, Any]) -> Box | None:
+        """Return what a text with colors covers. The renderer puts the ink of every part at the top of its line."""
+        font, stroke_width = self._font(element), _stroke_width(element)
+        if element["type"] == "multiline":
+            offset_y = int(coerce_number(element.get("offset_y", 0), 0))
+            lines = [text_element.parse_colored_text(line) for line in self._multiline_lines(element)]
+            tops = [index * offset_y for index in range(len(lines))]
+        else:
+            lines = text_element.split_segments_by_newlines(text_element.parse_colored_text(str(element["value"])))
+            spacing = int(coerce_number(element.get("spacing", 5), 5))
+            tops, _ = text_element.calculate_multiline_positions(lines, font, spacing)
+        found = []
+        for parts, top in zip(lines, tops):
+            text_element.calculate_segment_positions(parts, font, element["x"], element.get("align", "left"), "la")
+            for part in parts:
+                y = element["y"] + top
+                found.append(text_ink(font, part.text, part.start_x, y, anchor="lt", stroke_width=stroke_width))
+        return union([part for part in found if part is not None])
 
     def _drawn_icons(self, element: dict[str, Any]) -> Box | None:
         size, spacing, _ = self._icon_sequence_metrics(element)
@@ -199,6 +221,8 @@ class Leaves:
         """
         element = leaf.element
         if element["type"] != "text" or _is_exact(element) or _stroke_width(element) or leaf.metrics is None:
+            return False
+        if _is_drawn_in_parts(element):
             return False
         font = self._font(element)
         return all(font.getlength(line) <= leaf.box.w for line in leaf.metrics.lines)
@@ -431,6 +455,16 @@ class Leaves:
 
 def _is_exact(element: dict[str, Any]) -> bool:
     return coerce_bool(element.get("exact_layout", False))
+
+
+def _is_drawn_in_parts(element: dict[str, Any]) -> bool:
+    return coerce_bool(element.get("parse_colors", False)) and not _is_exact(element)
+
+
+def _has_icon_of_the_caller(element: dict[str, Any]) -> bool:
+    """Return whether an icon comes from a set that the caller passes to the renderer."""
+    names = {"icon": [element.get("value")], "icon_sequence": element.get("icons") or []}.get(element["type"], [])
+    return any(str(name).rpartition(":")[0] not in ("", "mdi") for name in names)
 
 
 def _stroke_width(element: dict[str, Any]) -> int:

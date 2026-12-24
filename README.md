@@ -225,12 +225,15 @@ for overflow in report.frame_overflows:
 
 When the library cannot know what is drawn, it gives no entry:
 
-- Text with `parse_colors` but without `exact_layout`, icons from a set that you pass to the renderer, and elements
-  that the renderer refuses.
+- Elements that the renderer refuses.
+- Icons from a set that you pass to the renderer, unless their frame starts at or beyond the edge of the container.
+  Then they are lost for sure, but not how much of them, so `required` ends at the first pixel of that frame. It is
+  the least that is needed.
 - Without FriBidi, the renderer can draw text that it wrapped or shortened some pixels too wide. That gives no entry
   either, because more room would not help.
 - Ink that leaves its frame at the left or top does not count. Some letters do so by 1 to 2 px, and a stroke without
-  `exact_layout` by its width.
+  `exact_layout` by its width. Text with `parse_colors` and `align` but without `exact_layout` can do so by far more,
+  because the renderer aligns it once again.
 - Also left out: nodes that were dropped or hidden, children of a `stack` with `position: absolute`, whose place was
   chosen, and top-level containers larger than the canvas.
 

@@ -229,10 +229,42 @@ def test_text_with_a_stroke_that_does_not_fit_is_not_taken_for_fitted_text():
 COLORED = {"parse_colors": True, "value": "[red]21.5[/red]", "size": 33}
 
 
-@pytest.mark.parametrize("extra", [{}, {"align": "right"}, {"type": "multiline", "delimiter": ";", "offset_y": 9}])
-def test_colored_text_without_exact_layout_is_unknown(extra):
-    for kind in ("stack", "column", "row"):
-        assert found(container(kind, {**text(), **COLORED, **extra}, w=30, h=20)) == []
+def ink_right_and_bottom(elements):
+    """Return the last column and row of ink, counted from 1."""
+    image = asyncio.run(generate_image(400, 300, elements, accent_color="red")).convert("L")
+    return image.point(lambda pixel: 255 if pixel < 200 else 0).getbbox()[2:]
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {},
+        {"value": "[red]Tjg[/red]. [black]x[/black]\n\n[red]ab[/red]"},
+        {"value": "[red]a[/red]\nb", "spacing": 20},
+        {"stroke_width": 3, "stroke_fill": "black"},
+        {"type": "multiline", "value": "[red]a[/red];;Tj[red]g[/red]", "delimiter": ";", "offset_y": 30},
+    ],
+)
+def test_colored_text_counts_by_the_ink_of_its_parts(extra):
+    element = {**text(), **COLORED, **extra}
+    (placed,) = layout([container("stack", element)], 400, 300)
+    right, bottom = ink_right_and_bottom([placed])
+    assert found(container("stack", element, w=right, h=bottom), 400, 300) == []
+    assert found(container("stack", element, w=right - 1, h=bottom - 1), 400, 300) == [
+        ("text", "content", "width", right - 1, right),
+        ("text", "content", "height", bottom - 1, bottom),
+    ]
+
+
+@pytest.mark.parametrize("plain", [True, False])
+def test_lines_below_the_edge(plain):
+    """The space for the lines is measured alike, with colors or without."""
+    values = [f"Line {i}" if plain else f"[red]Line {i}[/red]" for i in range(5)]
+    lines = [text(value, id=None, parse_colors=not plain) for value in values]
+    payload = container("column", *lines, h=50)
+    _, bottom = ink_right_and_bottom(layout([payload], 200, 300))
+    assert bottom > 100
+    assert found(payload, 200, 300) == [("column", "children", "height", 50, bottom)]
 
 
 @needs_exact_layout
@@ -269,6 +301,21 @@ def test_icons_count_by_their_ink(element):
 @pytest.mark.parametrize("name", ["custom:thing", "no-such-icon"])
 def test_an_icon_that_only_the_caller_knows_is_unknown(name):
     assert found(container("stack", {"type": "icon", "value": name, "size": 90}, w=20, h=20)) == []
+
+
+@pytest.mark.parametrize(
+    ("icon", "size"),
+    [
+        ({"type": "icon", "value": "custom:thing"}, 30),
+        ({"type": "icon_sequence", "icons": ["home", "custom:thing"]}, 30),
+    ],
+)
+def test_an_unknown_icon_beyond_the_edge_is_lost_for_sure(icon, size):
+    """How far it reaches is unknown, so only its first pixel is required."""
+    payload = container("column", rect(h=100), {**icon, "size": size})
+    assert found(payload) == [("column", "children", "height", 100, 101)]
+    assert found(container("column", rect(h=99), {**icon, "size": size})) == []
+    assert found(container("column", rect(h=100), {"type": "icon", "value": "no-such-icon"})) == []
 
 
 @pytest.mark.parametrize("direction", ["left", "up"])
