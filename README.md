@@ -648,7 +648,8 @@ image = await generate_image(width=width, height=height, elements=elements, font
 
 The properties of the [`box` container](LAYOUT.md) are defined in
 [`layout.yml`](src/odl_layout/schema/layout.yml). A JSON Schema (draft 2020-12) is generated from it. Both files ship
-in the package, so tools can read them offline. `resolve_layout()` accepts the Flexbox ones, `layout()` does not accept `box` yet.
+in the package, so tools can read them offline. `resolve_layout()` accepts the Flexbox ones, `layout()` does not accept
+`box` yet.
 
 ```python
 from odl_layout.schema import definitions_yaml, json_schema, schema_version, validate_child, validate_container
