@@ -210,20 +210,28 @@ for overflow in report.frame_overflows:
 | `axis`                            | `"width"` or `"height"`                                                     |
 | `available`, `required`, `excess` | Pixels. The space of a container is what its padding leaves                 |
 
-- Everything in `overflows` is here too, with the same excess. The numbers there leave out the gaps of a row or column.
+- Only what is drawn counts, so `required` ends where the ink of the last letters, the last icon or the last
+  background ends. Room that the font keeps below its letters, spacers, and padding or empty containers without a
+  background may hang out. `overflows` counts their full frames, and it leaves out the gaps of a row or column. So one
+  of the two can have an entry that the other has not.
 - A container limits most children to its own size. Then the child has the entry, because its frame is too small.
-- Leaves that are checked: `text`, `multiline`, `icon`, `icon_sequence`, `qrcode` and `polygon`. The others are drawn
-  to fit their frame.
 - Text counts as it is drawn. `clamp` and `truncate` shorten it. `max_lines` does so only with
   [`exact_layout`](#measuring-and-fitting-text); without it, all lines are drawn.
-- Text is too high only when its letters leave the frame, not when just the room that the font keeps below them does.
-  `required` is then the height down to the end of the last letters.
-- Entries are exact, so an excess of 1 px is possible, for example when text is 1 px wider than the frame a caller
-  worked out for it. Ignore small ones if that suits your use.
-- Without FriBidi, the renderer can draw text that it wrapped or shortened some pixels too wide. That gives no entry,
-  because more room would not help.
-- Left out: nodes that were dropped or hidden, children of a `stack` with `position: absolute`, whose place was chosen,
-  top-level containers larger than the canvas, and leaves that the renderer refuses.
+- Entries are exact, so an excess of 1 px is possible. Ignore small ones if that suits your use.
+- `icon`, `qrcode` and `line` are drawn around the middle of their frame. They have an entry when they are larger than
+  it. `polygon` counts from the corner of its frame to its furthest point on the right and below. The other shapes
+  are drawn to fit their frame.
+
+When the library cannot know what is drawn, it gives no entry:
+
+- Text with `parse_colors` but without `exact_layout`, icons from a set that you pass to the renderer, and elements
+  that the renderer refuses.
+- Without FriBidi, the renderer can draw text that it wrapped or shortened some pixels too wide. That gives no entry
+  either, because more room would not help.
+- Ink that leaves its frame at the left or top does not count. Some letters do so by 1 to 2 px, and a stroke without
+  `exact_layout` by its width.
+- Also left out: nodes that were dropped or hidden, children of a `stack` with `position: absolute`, whose place was
+  chosen, and top-level containers larger than the canvas.
 
 ---
 

@@ -34,7 +34,7 @@ def test_an_entry_has_all_values():
 
 
 def test_a_node_without_id_is_reported_by_its_type():
-    payload = {"type": "row", "children": [rect(w=80), rect(w=80)]}
+    payload = {"type": "row", "children": [rect(w=80, h=9), rect(w=80, h=9)]}
     (entry,) = layout_report([payload], 100, 100).frame_overflows
     assert (entry.node_id, entry.node_type, entry.axis) == (None, "row", "width")
 
@@ -54,7 +54,7 @@ def test_children_too_large_along_either_axis(kind, child, axis):
 
 
 def test_gaps_count_as_required_space():
-    children = [rect(w=48), rect(w=48)]
+    children = [rect(w=48, h=9), rect(w=48, h=9)]
     assert found(container("row", *children, gap=10)) == [("row", "children", "width", 100, 106)]
 
 
@@ -104,7 +104,7 @@ def test_other_leaves_that_keep_their_size(leaf):
     assert [entry[:4] for entry in entries] == [("leaf", "content", "height", 20)]
 
 
-@pytest.mark.parametrize("kind", ["rectangle", "ellipse", "progress_bar", "plot", "line", "circle", "arc", "dlimg"])
+@pytest.mark.parametrize("kind", ["rectangle", "ellipse", "progress_bar", "plot", "circle", "arc", "dlimg"])
 def test_leaves_that_are_drawn_to_fit_their_box(kind):
     leaf = {"type": kind, "h": 5, "radius": 40, "xsize": 200, "ysize": 200}
     assert found(container("column", leaf)) == []
@@ -171,6 +171,126 @@ def test_multiline_is_too_high_only_when_its_ink_leaves_the_box():
     assert found(container("column", {**element, "h": ink - 2}), 400, 300) != []
 
 
+@pytest.mark.parametrize("extra", [{}, pytest.param({"exact_layout": True}, marks=needs_exact_layout)])
+@pytest.mark.parametrize("value", ["-", "--", "..."])
+def test_the_ink_of_a_placeholder(value, extra):
+    """The font reports these as reaching down to the baseline or further."""
+    element = text(value, size=40, **extra)
+    (placed,) = layout([container("column", element)], 400, 300)
+    ink = ink_bottom(placed)
+    assert found(container("column", {**element, "h": ink}), 400, 300) == []
+    assert found(container("column", {**element, "h": ink - 1}), 400, 300) == [
+        ("text", "content", "height", ink - 1, ink)
+    ]
+
+
+@pytest.mark.parametrize("kind", ["column", "row", "stack", "grid"])
+def test_the_room_below_the_last_letters_is_not_needed(kind):
+    ink = ink_bottom(layout([container("column", text("21.5"))], 400, 300)[0])
+    inner = {"type": "column", "children": [text("21.5")]}
+    for child in (text("21.5"), {"type": "row", "children": [inner]}):
+        assert found(container(kind, child, h=ink), 400, 300) == []
+        (entry,) = found(container(kind, child, h=ink - 1), 400, 300)
+        assert entry[2:] == ("height", ink - 1, ink)
+
+
+def test_a_padding_larger_than_the_container():
+    entries = found(container("column", text("a"), padding=20), 10, 10)
+    assert [entry[:4] for entry in entries] == [
+        ("column", "children", "height", 0),
+        ("text", "content", "width", 0),
+    ]
+
+
+def test_the_background_of_a_child_counts():
+    tile = {"type": "column", "background": "red", "children": [text("21.5")]}
+    ink = ink_bottom(layout([container("column", text("21.5"))], 400, 300)[0])
+    assert found(container("column", tile, h=ink), 400, 300)[0][:4] == ("column", "children", "height", ink)
+
+
+@pytest.mark.parametrize("last", [{"type": "spacer"}, {"type": "spacer", "h": 9}, rect(h=0), text(" ")])
+def test_a_last_child_that_draws_nothing_needs_no_room(last):
+    assert found(container("column", rect(h=100), last, gap=6)) == []
+
+
+def test_text_with_a_stroke_that_does_not_fit_is_not_taken_for_fitted_text():
+    element = text("il 21,5 Wäsche (j) (j) ... °C", size=8, font="rbm.ttf", stroke_width=4, stroke_fill="black")
+    seen = 0
+    for width in range(40, 90):
+        report = layout_report([container("stack", element, x=50, w=width, h=200)], 400, 300)
+        image = asyncio.run(generate_image(400, 300, report.elements)).convert("L")
+        right = image.point(lambda pixel: 255 if pixel < 128 else 0).getbbox()[2] - 50
+        excess = [entry.excess for entry in report.frame_overflows if entry.axis == "width"]
+        assert excess == ([right - width] if right > width else [])
+        seen += bool(excess)
+    assert seen
+
+
+COLORED = {"parse_colors": True, "value": "[red]21.5[/red]", "size": 33}
+
+
+@pytest.mark.parametrize("extra", [{}, {"align": "right"}, {"type": "multiline", "delimiter": ";", "offset_y": 9}])
+def test_colored_text_without_exact_layout_is_unknown(extra):
+    for kind in ("stack", "column", "row"):
+        assert found(container(kind, {**text(), **COLORED, **extra}, w=30, h=20)) == []
+
+
+@needs_exact_layout
+def test_colored_text_with_exact_layout_counts_without_its_tags():
+    plain = text("21.5", size=33, exact_layout=True)
+    colored = {**plain, **COLORED}
+    assert found(container("stack", colored, h=20)) == found(container("stack", plain, h=20)) != []
+
+
+@pytest.mark.parametrize(
+    "element",
+    [
+        {"type": "icon", "value": "home", "size": 48},
+        {"type": "icon", "value": "mdi:minus", "size": 48},
+        {"type": "icon_sequence", "icons": ["home", "minus"], "size": 48, "direction": "right"},
+        {"type": "icon_sequence", "icons": ["home", "minus"], "size": 48, "direction": "down"},
+    ],
+    ids=["home", "minus", "right", "down"],
+)
+def test_icons_count_by_their_ink(element):
+    (placed,) = layout([container("stack", element, w=200, h=200)], 400, 300)
+    image = asyncio.run(generate_image(400, 300, [placed])).convert("L")
+    x0, y0, x1, y1 = image.point(lambda pixel: 255 if pixel < 128 else 0).getbbox()
+    # An icon lies in the middle of its box, a sequence starts at its corner.
+    ink = (x1 - x0, y1 - y0) if element["type"] == "icon" else (x1, y1)
+    leaf = {**element, "id": "icon", "align_self": "stretch"}
+    assert found(container("stack", leaf, w=ink[0], h=ink[1]), 400, 300) == []
+    assert found(container("stack", leaf, w=ink[0] - 1, h=ink[1] - 2), 400, 300) == [
+        ("icon", "content", "width", ink[0] - 1, ink[0]),
+        ("icon", "content", "height", ink[1] - 2, ink[1]),
+    ]
+
+
+@pytest.mark.parametrize("name", ["custom:thing", "no-such-icon"])
+def test_an_icon_that_only_the_caller_knows_is_unknown(name):
+    assert found(container("stack", {"type": "icon", "value": name, "size": 90}, w=20, h=20)) == []
+
+
+@pytest.mark.parametrize("direction", ["left", "up"])
+def test_a_reversed_icon_sequence(direction):
+    icons = {"type": "icon_sequence", "id": "icons", "icons": ["home"] * 3, "size": 40, "direction": direction}
+    axis, other = ("width", {"h": 40}) if direction == "left" else ("height", {"w": 40})
+    (entry,) = found(container("stack", {**icons, "align_self": "stretch"}, **{axis[0]: 100}, **other), 400, 300)
+    assert entry[:4] == ("icons", "content", axis, 100)
+
+
+def test_a_line_thicker_than_its_box():
+    line = {"type": "line", "id": "line", "width": 20}
+    assert found(container("column", {**line, "h": 5})) == [("line", "content", "height", 5, 20)]
+    assert found(container("row", {**line, "vertical": True, "w": 5, "h": 50})) == [("line", "content", "width", 5, 20)]
+    assert found(container("column", {**line, "h": 20})) == []
+
+
+def test_a_very_large_text_is_measured_without_drawing_it():
+    entries = found(container("stack", text("W" * 9000, size=90)))
+    assert [entry[:4] for entry in entries] == [("text", "content", "width", 100)]
+
+
 def test_text_without_ink_is_never_too_high():
     assert found(container("column", text("", h=1), text("  ", h=1, id="blank"))) == []
 
@@ -225,6 +345,23 @@ def test_an_absolute_child_may_be_placed_over_the_edge():
     assert found(container("stack", rect(w=50, h=50, position="absolute", x=80, y=-10))) == []
 
 
+@pytest.mark.parametrize(
+    "element",
+    [
+        {"type": "multiline", "value": "a;b", "delimiter": ";", "offset_y": "inf", "w": 20, "h": 20},
+        {"type": "multiline", "value": "a;b", "delimiter": ";", "offset_y": 9, "stroke_width": "inf", "w": 9, "h": 9},
+        {"type": "icon", "value": "home", "size": 20, "stroke_width": "inf", "w": 9, "h": 9},
+        {"type": "icon", "value": None, "w": 9, "h": 9},
+        {"type": "line", "width": "inf", "w": 9, "h": 9},
+        {"type": "polygon", "points": [], "w": 9, "h": 9},
+    ],
+)
+def test_the_report_never_fails_where_the_layout_works(element):
+    payload = [container("stack", element)]
+    assert layout_report(payload, 100, 100).elements == layout(payload, 100, 100)
+    assert found(payload[0]) == []
+
+
 def test_an_element_that_cannot_be_measured_changes_nothing():
     payload = container("stack", {"type": "multiline", "w": 10, "h": 10})
     assert layout_report([payload], 100, 100).elements == layout([payload], 100, 100)
@@ -235,7 +372,7 @@ def test_an_element_that_cannot_be_measured_changes_nothing():
 
 
 def test_overflows_keeps_its_entries_and_says_its_axis():
-    payload = container("column", container("row", rect(w=80), rect(w=80)), text(LONG_WORD), rect(h=100))
+    payload = container("column", container("row", rect(w=80, h=9), rect(w=80, h=9)), text(LONG_WORD), rect(h=100))
     report = layout_report([payload], 100, 100)
     assert [(o.container, o.axis) for o in report.overflows] == [("column", "height"), ("row", "width")]
     assert report.overflows[1] == Overflow("row", "row", needed=160, available=100)
@@ -244,5 +381,5 @@ def test_overflows_keeps_its_entries_and_says_its_axis():
 
 
 def test_layout_does_not_look_for_what_does_not_fit(monkeypatch):
-    monkeypatch.setattr("odl_layout.adapters.Leaves.drawn_size", lambda *args: pytest.fail("measured for the report"))
+    monkeypatch.setattr("odl_layout.adapters.Leaves.drawn_box", lambda *args: pytest.fail("measured for the report"))
     layout([container("column", text(LONG_WORD))], 100, 100)
