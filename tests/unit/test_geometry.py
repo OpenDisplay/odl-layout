@@ -812,11 +812,11 @@ def test_grids_inside_boxes_that_wrap_are_stopped_too(display):
 
 
 def test_every_column_in_masonry_counts_as_work(monkeypatch):
-    # With 1000 columns a masonry box takes as long as one with hundreds of children, above all with musl.
-    monkeypatch.setattr("odl_layout.geometry_engine.MAX_WORK", 900)
-    resolve(columns_of("masonry", leaf("a"), columns=100))
+    # With 100 columns a masonry box takes as long as one with many children, above all with musl.
+    monkeypatch.setattr(geometry_engine, "MAX_WORK", 100)
+    resolve(columns_of("masonry", leaf("a"), columns=10))
     with pytest.raises(LayoutError, match="needs too much work"):
-        resolve(columns_of("masonry", leaf("a"), columns=1000))
+        resolve(columns_of("masonry", leaf("a"), columns=100))
 
 
 def test_too_deep_too_many_and_endless_trees_are_refused():
