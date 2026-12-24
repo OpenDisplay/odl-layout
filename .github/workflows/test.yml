@@ -6,13 +6,16 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   test:
     name: Test Suite (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        python-version: ["3.11", "3.12", "3.13"]
+        python-version: ["3.11", "3.12", "3.13", "3.14"]
 
     steps:
       - uses: actions/checkout@v4
@@ -22,6 +25,10 @@ jobs:
 
       - name: Set up Python ${{ matrix.python-version }}
         run: uv python install ${{ matrix.python-version }}
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
 
       - name: Install dependencies
         run: uv sync --all-extras
@@ -42,3 +49,138 @@ jobs:
         with:
           file: ./coverage.xml
           fail_ci_if_error: false
+
+  # One stable-ABI wheel per platform covers every supported Python version.
+  build-wheels:
+    name: Build wheel (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: manylinux-x86_64
+            os: ubuntu-latest
+            target: x86_64
+          - name: manylinux-aarch64
+            os: ubuntu-24.04-arm
+            target: aarch64
+          - name: musllinux-x86_64
+            os: ubuntu-latest
+            target: x86_64
+            manylinux: musllinux_1_2
+          - name: musllinux-aarch64
+            os: ubuntu-24.04-arm
+            target: aarch64
+            manylinux: musllinux_1_2
+          - name: windows-x86_64
+            os: windows-latest
+            target: x86_64
+          - name: macos-aarch64
+            os: macos-latest
+            target: aarch64
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: PyO3/maturin-action@v1
+        with:
+          target: ${{ matrix.target }}
+          manylinux: ${{ matrix.manylinux || 'auto' }}
+          args: --release --locked --out dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wheel-${{ matrix.name }}
+          path: dist/*.whl
+          if-no-files-found: error
+
+  test-wheels:
+    name: Test wheel (${{ matrix.platform.name }}, Python ${{ matrix.python-version }})
+    needs: build-wheels
+    runs-on: ${{ matrix.platform.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.14"]
+        platform:
+          - {name: manylinux-x86_64, os: ubuntu-latest, image: slim}
+          - {name: manylinux-aarch64, os: ubuntu-24.04-arm, image: slim}
+          - {name: musllinux-x86_64, os: ubuntu-latest, image: alpine}
+          - {name: musllinux-aarch64, os: ubuntu-24.04-arm, image: alpine}
+          - {name: windows-x86_64, os: windows-latest}
+          - {name: macos-aarch64, os: macos-latest}
+    env:
+      # Only wheels may be installed, so a missing one fails instead of compiling.
+      CHECK_WHEEL: |
+        wheel="$(echo dist/*.whl)"
+        python -m pip install --only-binary :all: "${wheel}[test]"
+        python scripts/check_installed_wheel.py "$wheel" wheel-check.json
+        python -m pytest tests/unit
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: wheel-${{ matrix.platform.name }}
+          path: dist
+
+      - name: Check in a clean container
+        if: matrix.platform.image
+        run: >-
+          docker run --rm -v "$PWD:/repo" -w /repo
+          "python:${{ matrix.python-version }}-${{ matrix.platform.image }}"
+          sh -exc "$CHECK_WHEEL"
+
+      - name: Set up Python ${{ matrix.python-version }}
+        if: ${{ !matrix.platform.image }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Check without the runner's Rust
+        if: ${{ !matrix.platform.image }}
+        shell: bash
+        run: |
+          python -m venv build/wheel-venv
+          clean_path="$PWD/build/wheel-venv/bin:$PWD/build/wheel-venv/Scripts"
+          IFS=: read -ra directories <<< "$PATH"
+          for directory in "${directories[@]}"; do
+            if [[ -x "$directory/cargo" || -x "$directory/rustc" ]]; then
+              echo "Removed from PATH because it contains Rust: $directory"
+            else
+              clean_path+=":$directory"
+            fi
+          done
+          PATH="$clean_path" bash -exc "$CHECK_WHEEL"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wheel-check-${{ matrix.platform.name }}-py${{ matrix.python-version }}
+          path: wheel-check.json
+          if-no-files-found: error
+
+  sdist:
+    name: Build and test sdist
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Build sdist
+        run: uv build --sdist
+
+      - name: Install from sdist and test
+        run: |
+          uv venv --python 3.14 build/sdist-venv
+          sdist="$(echo dist/*.tar.gz)"
+          uv pip install --python build/sdist-venv "${sdist}[test]"
+          build/sdist-venv/bin/python -m pytest tests/unit
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sdist
+          path: dist/*.tar.gz
+          if-no-files-found: error

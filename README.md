@@ -46,6 +46,12 @@ uv add odl-layout
 pip install odl-layout
 ```
 
+### From source
+
+Platforms without a prebuilt wheel, and development installs, need [Rust](https://rustup.rs) 1.85 or newer. The
+layout engine includes a small native module, built from [`rust/`](rust). In a checkout, `uv sync --all-extras`
+builds it. Run that again after changing the Rust code to rebuild it.
+
 ## Quickstart
 
 ```python
@@ -538,6 +544,8 @@ for overflow in fit.overflows:
 - `max_width`, `max_lines` and `truncate` only apply to `text`. The renderer ignores them on `multiline`, which never
   wraps.
 - `size`, `max_width` and the limits are pixels. Size tokens and percentages only work in containers.
+- Text widths, and so layouts, can differ between systems: Pillow shapes text with Raqm where FriBidi is installed, and
+  with its simpler basic engine elsewhere.
 - Errors in the element raise `LayoutError`. A font that cannot be loaded, or not at that size, raises
   `ValueError`.
 

@@ -1,4 +1,5 @@
-# Payloads whose output must never change. legacy_output.json holds what odl-layout 0.1.2 returned for them.
+# Payloads whose output must never change. legacy_output.json holds what odl-layout 0.1.2 returned for them,
+# with each of Pillow's text layout engines.
 # See tests/unit/test_legacy_output.py.
 text:
   - type: column
