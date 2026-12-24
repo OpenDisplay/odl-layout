@@ -4,7 +4,9 @@ import pytest
 from odl_renderer import generate_image
 from PIL import Image, ImageChops
 
-from odl_layout import layout
+from odl_layout import TextMeasurer, layout
+
+from ..conftest import needs_exact_layout
 
 SIZES = [(400, 300), (800, 480), (1972, 1404), (1200, 1600)]
 
@@ -76,3 +78,47 @@ async def test_rendered_text_stays_in_its_box():
     text, marker = layout(payload, 400, 200)
     img = await generate_image(width=400, height=200, elements=[text], background="white")
     assert _ink_box(img)[3] <= marker["y_start"]
+
+
+FITTED = [
+    {"value": "One\nTwo three four five six", "stroke_width": 1},
+    {"value": "Ångström\n23:59", "spacing": 0},
+    {"value": "a very long label that is cut", "max_lines": 2},
+    {"value": "[red]Bring the[/red] bins out tonight", "parse_colors": True},
+]
+
+
+@needs_exact_layout
+@pytest.mark.parametrize("settings", FITTED)
+@pytest.mark.parametrize("anchor", ["la", "lt", "mt", "rt", "lm", "mm", "rm", "lb", "mb", "rb"])
+async def test_fitted_text_is_drawn_as_measured(settings, anchor):
+    fit = TextMeasurer().fit({"type": "text", "size": 60, "color": "red", **settings}, 130, 90, min_size=10)
+    assert fit.fits
+    width, height = fit.metrics.width, fit.metrics.height
+
+    async def draw(element):
+        return await generate_image(width=300, height=300, elements=[element], background="white")
+
+    img = await draw({**fit.element, "x": 150, "y": 150, "anchor": anchor})
+    left = 150 - {"l": 0, "m": width // 2, "r": width}[anchor[0]]
+    top = 150 - {"a": 0, "t": 0, "m": height // 2, "b": height}[anchor[1]]
+    # The measured lines alone, drawn at the measured place, give the same picture.
+    lines = {key: fit.element[key] for key in ("type", "size", "color", "spacing", "stroke_width", "exact_layout")}
+    if not settings.get("parse_colors"):
+        reference = await draw({**lines, "value": fit.metrics.text, "x": left, "y": top, "anchor": "la"})
+        assert ImageChops.difference(img.convert("RGB"), reference.convert("RGB")).getbbox() is None
+    ink = _ink_box(img)
+    assert left - 1 <= ink[0] and ink[2] <= left + width
+    assert top - 2 <= ink[1] and ink[3] <= top + height
+
+
+@needs_exact_layout
+async def test_exact_text_in_containers_is_drawn_inside_its_box():
+    child = {"type": "text", "value": "One\nTwo three gjpq four", "size": 24, "exact_layout": True, "align": "right"}
+    payload = [{"type": "column", "padding": 10, "w": 120, "children": [child, {"type": "rectangle", "h": 1}]}]
+    text, below = layout(payload, 400, 300)
+    img = await generate_image(width=400, height=300, elements=[text], background="white")
+    left, top, right, bottom = _ink_box(img)
+    assert left >= 10 and top >= 10
+    assert right in (109, 110)  # right-aligned in the content box
+    assert bottom <= below["y_start"]
