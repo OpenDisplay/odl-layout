@@ -122,3 +122,16 @@ async def test_exact_text_in_containers_is_drawn_inside_its_box():
     assert left >= 10 and top >= 10
     assert right in (109, 110)  # right-aligned in the content box
     assert bottom <= below["y_start"]
+
+
+@needs_exact_layout
+@pytest.mark.parametrize("delimiter", ["|", None, "", 1])
+async def test_multiline_is_drawn_with_the_lines_that_were_measured(delimiter):
+    element = {"type": "multiline", "value": "a b c|d1e", "delimiter": delimiter, "offset_y": 30, "size": 20}
+    fit = TextMeasurer().fit(element)
+    img = await generate_image(
+        width=200, height=200, elements=[{**fit.element, "x": 0, "y": 0, "anchor": "la"}], background="white"
+    )
+    _, _, right, bottom = _ink_box(img)
+    assert fit.metrics.width - 3 <= right <= fit.metrics.width
+    assert 30 * (len(fit.metrics.lines) - 1) < bottom <= fit.metrics.height

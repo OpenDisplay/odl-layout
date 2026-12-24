@@ -2,12 +2,14 @@
 
 import os
 import shutil
+import struct
 import threading
 from pathlib import Path
 
 import odl_renderer
 import pytest
 from odl_renderer import FontManager, measure_text
+from PIL import ImageFont
 
 from odl_layout import (
     Constraints,
@@ -116,6 +118,24 @@ def test_negative_space_is_zero_and_infinite_space_is_refused(measurer):
             Constraints(available_width=value)
 
 
+def float32(value):
+    return struct.unpack("f", struct.pack("f", value))[0]
+
+
+def test_width_lost_to_32_bit_arithmetic_does_not_wrap_text(measurer):
+    """A layout engine with 32-bit floats returns a little less than the width that was measured."""
+    size = measurer.measure(label("Living room"), Constraints())
+    # Place the text at a fractional offset and subtract that offset again, as for a nested container.
+    widths = [float32(float32(float32(i / 7) + size.width) - float32(i / 7)) for i in range(1, 14_000)]
+    lossy = {width for width in widths if width < size.width}
+    assert lossy
+    for width in (*lossy, float32(size.width - 1e-5)):
+        assert measurer.measure(label("Living room"), Constraints(available_width=width)) == size
+        assert measurer.fit(label("Living room"), width).element["max_width"] == size.width
+    assert measurer.fit(label("Living room"), size.width, size.height - 1e-3).fits
+    assert not measurer.fit(label("Living room"), size.width, size.height - 0.1).fits
+
+
 def test_multiline_is_measured_as_it_is_drawn(measurer):
     element = {"type": "multiline", "value": "a|b\nb|ccc", "delimiter": "|", "offset_y": 40, "size": 20}
     size = measurer.measure(element, Constraints(available_width=1))
@@ -202,6 +222,26 @@ def test_multiline_reports_its_width(measurer):
     assert "max_width" not in fit.element
     fit = measurer.fit(element, 120, min_size=8)
     assert fit.fits and 8 < fit.size < 40
+
+
+DELIMITERS = [("|", "|"), (None, "\n"), ("", "\n"), (1, "1")]
+
+
+@pytest.mark.parametrize(("delimiter", "emitted"), DELIMITERS)
+def test_multiline_emits_the_delimiter_it_was_measured_with(measurer, delimiter, emitted):
+    element = {"type": "multiline", "value": "a b|c1d", "delimiter": delimiter, "offset_y": 20, "size": 20}
+    assert measurer.fit(element).element["delimiter"] == emitted
+    assert only([{**element, "exact_layout": True}])["delimiter"] == emitted
+    del element["delimiter"], element["offset_y"]
+    out = measurer.fit(element).element
+    assert (out["delimiter"], out["offset_y"]) == ("\n", 0)
+
+
+def test_multiline_ignores_the_limits_of_text(measurer):
+    element = {"type": "multiline", "value": "wide line|b", "delimiter": "|", "offset_y": 20, "size": 20}
+    fit = measurer.fit({**element, "max_width": 10, "max_lines": 1, "truncate": True})
+    assert fit.metrics == measurer.fit(element).metrics
+    assert fit.fits and not fit.shortened
 
 
 def test_element_is_copied_and_its_other_fields_are_kept(measurer):
@@ -336,12 +376,52 @@ def test_removed_font_file_falls_back_like_the_renderer(tmp_path, cache):
     assert measurer.fit(label(LONG)).metrics == TextMeasurer(cache=cache).fit(label(LONG)).metrics
 
 
-def test_fitting_leaves_no_fonts_behind_in_the_renderer(measurer):
-    from odl_renderer import fonts
+def test_font_replaced_while_it_loads_is_measured_as_it_is_drawn(tmp_path, cache, replace_font, monkeypatch):
+    """The old font finishes loading after another thread already drew with its replacement."""
+    directories = [str(tmp_path)]
+    truetype = ImageFont.truetype
 
-    before = set(fonts._truetype_cache)
-    measurer.fit(label(LONG, 211), 200, 100, min_size=9)
-    assert {size for _, size in set(fonts._truetype_cache) - before} <= {20}
+    def replaced_meanwhile(path, size):
+        old = truetype(path, size)
+        monkeypatch.setattr(ImageFont, "truetype", truetype)
+        replace_font("rbm.ttf")
+        FontManager(directories).get_font("custom", size)
+        return old
+
+    monkeypatch.setattr(ImageFont, "truetype", replaced_meanwhile)
+    element = label(LONG, 23, font="custom")
+    TextMeasurer(directories, cache=cache).fit(element)
+    fit = TextMeasurer(directories, cache=cache).fit(element)
+    drawn_font = FontManager(directories).get_font("custom", 23)
+    assert fit.metrics == measure_text(LONG, drawn_font, exact_layout=True)
+    assert fit.metrics == measure_text(LONG, FontManager().get_font("rbm", 23), exact_layout=True)
+
+
+def test_font_replaced_by_a_broken_file_falls_back_like_the_renderer(tmp_path, cache):
+    shutil.copyfile(ASSETS / "rbm.ttf", tmp_path / "ppb.ttf")
+    measurer = TextMeasurer([str(tmp_path)], cache=cache)
+    before = measurer.fit(label(LONG)).metrics
+    (tmp_path / "ppb.ttf").write_bytes(b"broken")
+    assert measurer.fit(label(LONG)).metrics != before
+    assert measurer.fit(label(LONG)).metrics == TextMeasurer(cache=cache).fit(label(LONG)).metrics
+
+
+def test_font_without_a_usable_file_raises_value_error(tmp_path, measurer, cache, replace_font):
+    custom = TextMeasurer([str(tmp_path)], cache=cache)
+    element = label("Hi", font="custom")
+    custom.fit(element)
+    (tmp_path / "custom.ttf").write_bytes(b"broken")
+    with pytest.raises(ValueError, match="custom"):
+        custom.fit(element)
+
+
+@pytest.mark.parametrize("size", [65_535, 1e6, 1e12])
+def test_size_the_font_library_refuses_raises_value_error(measurer, size):
+    measurer.fit(label("Hi"))
+    with pytest.raises(ValueError, match="font"):
+        measurer.fit(label("Hi", size))
+    with pytest.raises(ValueError, match="font"):
+        only([label("Hi", size, exact_layout=True)])
 
 
 def test_measurer_is_safe_to_share_between_threads():

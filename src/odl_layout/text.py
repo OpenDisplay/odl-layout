@@ -15,12 +15,10 @@ import threading
 from collections import OrderedDict
 from collections.abc import Hashable
 from dataclasses import dataclass, fields, is_dataclass, replace
-from functools import lru_cache
 from typing import Any, Literal
 
 import odl_renderer
 from odl_renderer import FontManager, TextMetrics, line_pitch, measure_text
-from odl_renderer import fonts as renderer_fonts
 from odl_renderer.coordinates import coerce_number
 from PIL import ImageFont
 
@@ -33,8 +31,8 @@ DEFAULT_CACHE_BYTES = 8 * 1024 * 1024
 _DEFAULT_FONT = "ppb.ttf"
 _DEFAULT_SIZE = 20
 
-# A loaded font takes about 0.2 MB and fitting tries many sizes, so only a few are kept.
-_LOADED_FONTS = 32
+# Taffy computes in 32-bit floats and may return a hair less than the size that was measured.
+_ROUNDING_TOLERANCE = 1 / 64
 
 FontVersion = tuple[int, int, int]
 
@@ -155,7 +153,7 @@ class _Settings:
         parse_colors = coerce_bool(element.get("parse_colors", False))
         if element_type == "multiline":
             # As the renderer does: only the delimiter breaks lines, and they never wrap.
-            lines = value.replace("\r\n", "").replace("\n", "").split(str(element.get("delimiter") or "\n"))
+            lines = value.replace("\r\n", "").replace("\n", "").split(_delimiter(element))
             value = "\n".join(line.replace("\r", "") for line in lines)
             return cls(value, font, size, stroke_width, parse_colors, offset_y=_integer(element.get("offset_y"), 0))
         max_width = element.get("max_width")
@@ -194,7 +192,7 @@ class _Settings:
             "exact_layout": True,
         }
         if self.offset_y is not None:
-            out["offset_y"] = self.offset_y
+            out.update(delimiter=_delimiter(element), offset_y=self.offset_y)
             return out
         out.update(spacing=self.spacing, truncate=self.truncate)
         for key, limit in (("max_width", self.max_width), ("max_lines", self.max_lines)):
@@ -209,8 +207,8 @@ class TextMeasurer:
     """Measures and fits ``text`` and ``multiline`` elements as the renderer draws them with ``exact_layout``.
 
     Sizes and limits are in pixels, without size tokens or percentages. Creating a measurer is cheap. It
-    looks up each font name once, so create one per render to notice a font that was added to a directory. A
-    font file that is replaced is noticed at the next measurement.
+    remembers which file a font name stands for, so create one per render to notice a font that was added to a
+    directory. A font file that is replaced is noticed at the next measurement.
 
     An instance can be used from several threads. It reads font files, so call it from an executor in async code.
 
@@ -232,7 +230,7 @@ class TextMeasurer:
 
         Raises:
             LayoutError: If the element is invalid or the installed renderer has no ``exact_layout``.
-            ValueError: If the font cannot be loaded.
+            ValueError: If the font cannot be loaded, or not at this size.
         """
         settings = _Settings.of(leaf)
         available = constraints.available_width if constraints.width is None else constraints.width
@@ -256,11 +254,17 @@ class TextMeasurer:
         *,
         min_size: int | None = None,
     ) -> TextFit:
-        """Find the largest font size, from the element's ``size`` down to ``min_size``, whose text fits.
+        """Search for a large font size, from the element's ``size`` down to ``min_size``, whose text fits.
 
-        Text fits when all of it is visible within ``width``, ``height`` and its own ``max_width`` and
-        ``max_lines``. Only text that is still too large at ``min_size`` is cut, if it has ``max_lines`` or
-        ``truncate``. Without ``min_size`` the size stays as it is. A ``size`` below ``min_size`` stays too.
+        Text fits when all of it is visible within ``width`` and ``height``, and for ``text`` also within its
+        own ``max_width`` and ``max_lines``. Only text that is still too large at ``min_size`` is cut, if it has
+        ``max_lines`` or ``truncate``. Without ``min_size`` the size stays as it is. A ``size`` below
+        ``min_size`` stays too. As in the renderer, ``multiline`` never wraps and ignores ``max_width``,
+        ``max_lines`` and ``truncate``.
+
+        The search is binary, so it finds the largest size that fits only if text takes no less room at a
+        larger size. That held for every font tried, but nothing guarantees it. With another font the result
+        can be smaller than possible.
 
         The number of measurements grows with the logarithm of the size range: at most 11 for sizes up to 256.
 
@@ -272,7 +276,7 @@ class TextMeasurer:
 
         Raises:
             LayoutError: If a value is invalid or the installed renderer has no ``exact_layout``.
-            ValueError: If the font cannot be loaded.
+            ValueError: If the font cannot be loaded, or not at this size.
         """
         max_height = None if height is None else _whole(height)
         settings = _Settings.of(element).limited(None if width is None else _whole(width))
@@ -288,7 +292,7 @@ class TextMeasurer:
         smallest = settings.size if min_size is None else min(settings.size, _pixels(min_size, "min_size"))
         size = settings.size
         if smallest < size and not fits(size):
-            # A larger size never needs less room, so binary-search the largest one that fits.
+            # Assumes that a larger size takes at least as much room, see above.
             largest = size - 1
             size = smallest
             while size < largest:
@@ -317,27 +321,33 @@ class TextMeasurer:
         return int(narrowest)
 
     def _metrics(self, settings: _Settings) -> TextMetrics:
-        path, version = self._font_file(settings.font)
-        key = (path, version, settings)
-        metrics = self._cache.get(key)
-        if metrics is None:
-            metrics = _measure(settings, _load_font(path, version, settings.size))
-            self._cache.put(key, metrics)
+        path = self._font_paths.get(settings.font)
+        version = None if path is None else _file_version(path)
+        if version is not None:
+            metrics = self._cache.get((path, version, settings))
+            if metrics is not None:
+                return metrics
+
+        if path is None:
+            _require_exact_layout()
+        font = self._load_font(settings)
+        if _path(font) != path:
+            # The name is new here, or its file is gone or broken and the renderer fell back to another.
+            path = self._font_paths[settings.font] = _path(font)
+            version = _file_version(path)
+            font = self._load_font(settings)  # after reading the version, so the font is not older than it
+        try:
+            metrics = _measure(settings, font)
+        except OSError as err:
+            raise ValueError(f"Cannot measure font {settings.font!r} at size {settings.size}: {err}") from err
+        if version is not None and _path(font) == path:
+            self._cache.put((path, version, settings), metrics)
         return metrics
 
-    def _font_file(self, name: str) -> tuple[str, FontVersion]:
-        """Return the file the renderer uses for a font name, and what identifies its content."""
-        path = self._font_paths.get(name)
-        version = None if path is None else _file_version(path)
-        if path is None or version is None:
-            _require_exact_layout()
-            path = os.fspath(FontManager(self._font_dirs).get_font(name, _DEFAULT_SIZE).path)
-            version = _file_version(path)
-            if version is None:
-                raise LayoutError(f"Font file not found: {path}")
-            self._font_paths[name] = path
-        _forget_replaced_font(path, version)
-        return path, version
+    def _load_font(self, settings: _Settings) -> ImageFont.FreeTypeFont:
+        """Load a font as ``generate_image`` does: a new ``FontManager`` notices files that changed."""
+        font: ImageFont.FreeTypeFont = FontManager(self._font_dirs).get_font(settings.font, settings.size)
+        return font
 
 
 def _measure(settings: _Settings, font: ImageFont.FreeTypeFont) -> TextMetrics:
@@ -375,11 +385,8 @@ def _require_exact_layout() -> None:
         )
 
 
-# -- fonts ------------------------------------------------------------------
-
-# The version of each font file that the renderer's own cache was last known to hold.
-_renderer_versions: dict[str, FontVersion] = {}
-_renderer_versions_lock = threading.Lock()
+def _path(font: ImageFont.FreeTypeFont) -> str:
+    return str(font.path)  # FontManager loads fonts by a string path
 
 
 def _file_version(path: str) -> FontVersion | None:
@@ -388,31 +395,6 @@ def _file_version(path: str) -> FontVersion | None:
     except OSError:
         return None
     return stat.st_mtime_ns, stat.st_size, stat.st_ino
-
-
-@lru_cache(maxsize=_LOADED_FONTS)
-def _load_font(path: str, version: FontVersion, size: int) -> ImageFont.FreeTypeFont:
-    """Load a font for measuring.
-
-    Not through ``FontManager``, which keeps every size for good: fitting would leave tens of
-    megabytes of fonts that are never drawn.
-    """
-    return ImageFont.truetype(path, size)
-
-
-def _forget_replaced_font(path: str, version: FontVersion) -> None:
-    """Make the renderer load a font file again when it changed.
-
-    The renderer keeps loaded fonts by path only. Without this it would draw a replaced file with the old
-    glyphs until the process ends, while the text is measured with the new ones.
-    """
-    if _renderer_versions.get(path) == version:
-        return
-    with _renderer_versions_lock:
-        loaded = getattr(renderer_fonts, "_truetype_cache", {})
-        for key in [key for key in list(loaded) if key[0] == path]:
-            loaded.pop(key, None)
-        _renderer_versions[path] = version
 
 
 # -- small helpers ----------------------------------------------------------
@@ -437,10 +419,19 @@ def _deep_size(value: Any) -> int:
 
 
 def _whole(pixels: float) -> int:
-    """Whole pixels within ``pixels``; layout engines may report negative space for a full container."""
+    """Whole pixels within ``pixels``, forgiving rounding errors.
+
+    Layout engines may report negative space for a full container.
+    """
     if not math.isfinite(pixels):
         raise LayoutError(f"Available space must be finite, got {pixels!r}")
-    return max(0, math.floor(pixels))
+    return max(0, math.floor(pixels + _ROUNDING_TOLERANCE))
+
+
+def _delimiter(element: dict[str, Any]) -> str:
+    """Text that separates the lines of a ``multiline``; without one it is a single line."""
+    delimiter = element.get("delimiter")
+    return "\n" if delimiter is None or delimiter == "" else str(delimiter)
 
 
 def _integer(value: Any, default: int) -> int:
