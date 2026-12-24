@@ -19,8 +19,10 @@ jobs:
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           config-file: .release-please-config.json
-          # Paused until this workflow can publish wheels for every platform. Release PRs are
-          # still maintained, but merging one creates no tag, GitHub release or PyPI upload.
+          # Paused until this workflow can publish wheels for every platform.
+          # Do not merge release PRs while paused. Merging one publishes nothing, but later runs
+          # then abort with "untagged, merged release PRs outstanding", and removing this flag
+          # tags that old PR at once.
           skip-github-release: true
 
       # release-please bumps the version in pyproject.toml but does not refresh

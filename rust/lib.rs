@@ -1,4 +1,11 @@
 //! Private Taffy binding for `odl_layout`. Nothing here is public API.
+//!
+//! This only proves that Taffy runs. The real binding must still handle these limits:
+//!
+//! - Huge column counts panic or abort.
+//! - Infinite or NaN sizes give meaningless rectangles.
+//! - Taffy rounds its results by default, but the layout needs the fractional values.
+//! - The GIL is held during layout.
 
 use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::*;

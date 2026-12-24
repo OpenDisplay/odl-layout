@@ -109,7 +109,7 @@ jobs:
       # Only wheels may be installed, so a missing one fails instead of compiling.
       CHECK_WHEEL: |
         wheel="$(echo dist/*.whl)"
-        python -m pip install --only-binary :all: "$wheel" pytest pytest-asyncio
+        python -m pip install --only-binary :all: "${wheel}[test]"
         python scripts/check_installed_wheel.py "$wheel" wheel-check.json
         python -m pytest tests/unit
     steps:
@@ -137,8 +137,17 @@ jobs:
         if: ${{ !matrix.platform.image }}
         shell: bash
         run: |
-          rm -rf "$HOME/.cargo/bin"
-          bash -exc "$CHECK_WHEEL"
+          python -m venv build/wheel-venv
+          clean_path="$PWD/build/wheel-venv/bin:$PWD/build/wheel-venv/Scripts"
+          IFS=: read -ra directories <<< "$PATH"
+          for directory in "${directories[@]}"; do
+            if [[ -x "$directory/cargo" || -x "$directory/rustc" ]]; then
+              echo "Removed from PATH because it contains Rust: $directory"
+            else
+              clean_path+=":$directory"
+            fi
+          done
+          PATH="$clean_path" bash -exc "$CHECK_WHEEL"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -163,7 +172,8 @@ jobs:
       - name: Install from sdist and test
         run: |
           uv venv --python 3.14 build/sdist-venv
-          uv pip install --python build/sdist-venv dist/*.tar.gz pytest pytest-asyncio
+          sdist="$(echo dist/*.tar.gz)"
+          uv pip install --python build/sdist-venv "${sdist}[test]"
           build/sdist-venv/bin/python -m pytest tests/unit
 
       - uses: actions/upload-artifact@v4
