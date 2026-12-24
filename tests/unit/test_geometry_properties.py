@@ -13,22 +13,35 @@ SIZES = st.tuples(st.integers(0, 60), st.integers(0, 40))
 PIXELS = st.integers(0, 80) | st.floats(0, 80)
 LENGTHS = PIXELS | st.integers(0, 120).map("{}%".format) | st.just("auto")
 ALIGNMENTS = st.sampled_from(["start", "center", "end", "stretch"])
-CHILD = {
-    "grow": st.integers(0, 3) | st.floats(0, 3),
-    "shrink": st.integers(0, 3),
-    "align_self": ALIGNMENTS,
+SHARES = st.lists(st.sampled_from(["0.25fr", "1fr", "2fr", "3.5fr"]), min_size=1, max_size=4)
+SIZED = {
     **dict.fromkeys(["w", "h", "min_w", "min_h", "max_w", "max_h"], LENGTHS),
+    "aspect_ratio": st.sampled_from([0.1, 0.5, 1, 1.7, 10]),
 }
-CONTAINER = {
-    "direction": st.sampled_from(["row", "column"]),
-    "wrap": st.booleans(),
-    "justify": st.sampled_from(["start", "center", "end", "space-between"]),
-    "align": ALIGNMENTS,
+CHILD = {
+    "flex": SIZED
+    | {"grow": st.integers(0, 3) | st.floats(0, 3), "shrink": st.integers(0, 3), "align_self": ALIGNMENTS},
+    "grid": SIZED | {"span": st.integers(1, 5), "row_span": st.integers(1, 3)},
+    "masonry": SIZED,
+}
+SPACING = {
     "gap": PIXELS,
     "row_gap": PIXELS,
     "column_gap": PIXELS,
     "padding": PIXELS | st.lists(PIXELS, min_size=2, max_size=2) | st.lists(PIXELS, min_size=4, max_size=4),
 }
+CONTAINER = {
+    "flex": SPACING
+    | {
+        "direction": st.sampled_from(["row", "column"]),
+        "wrap": st.booleans(),
+        "justify": st.sampled_from(["start", "center", "end", "space-between"]),
+        "align": ALIGNMENTS,
+    },
+    "grid": SPACING | {"rows": st.integers(1, 4) | SHARES},
+    "masonry": SPACING,
+}
+COLUMNS = {"flex": {}, "grid": {"columns": st.integers(1, 4) | SHARES}, "masonry": {"columns": st.integers(1, 4)}}
 
 
 def numbered(tree):
@@ -44,22 +57,21 @@ def numbered(tree):
     return copy(tree)
 
 
-def boxes_of(children, properties):
-    return st.builds(
-        lambda own, kids: {"type": "box", "display": "flex", **own, "children": kids},
-        st.fixed_dictionaries({}, optional=properties),
-        st.lists(children, max_size=4),
+@st.composite
+def boxes(draw, depth, parent=None):
+    """A box of any mode. Each child gets only properties that its parent accepts."""
+    display = draw(st.sampled_from(["flex", "grid", "masonry"]))
+    own = draw(st.fixed_dictionaries(COLUMNS[display], optional=CONTAINER[display] | CHILD.get(parent, SIZED)))
+    leaf = st.builds(
+        lambda content, properties: {"type": "leaf", "content": content, **properties},
+        SIZES,
+        st.fixed_dictionaries({}, optional=CHILD[display]),
     )
+    child = leaf | boxes(depth - 1, display) if depth else leaf
+    return {"type": "box", "display": display, **own, "children": draw(st.lists(child, max_size=4))}
 
 
-leaves = st.builds(
-    lambda content, own: {"type": "leaf", "content": content, **own},
-    SIZES,
-    st.fixed_dictionaries({}, optional=CHILD),
-)
-trees = boxes_of(
-    st.recursive(leaves, lambda children: boxes_of(children, CONTAINER | CHILD), max_leaves=12), CONTAINER
-).map(numbered)
+trees = boxes(3).map(numbered)
 
 
 def content_size(node, constraints):
@@ -131,6 +143,53 @@ def test_tiles_without_gaps_cover_every_pixel_once(tiling, width, height):
             assert (inner.x, inner.w) == (box.x, box.w) if column else (inner.y, inner.h) == (box.y, box.h)
             edge = inner.y1 if column else inner.x1
         assert edge == (box.y1 if column else box.x1)
+
+
+grid_children = st.lists(
+    st.fixed_dictionaries({"span": st.integers(1, 5), "row_span": st.integers(1, 3)}), min_size=1, max_size=20
+)
+
+
+@settings(max_examples=300, deadline=None)
+@given(grid_children, st.integers(1, 5) | SHARES, st.integers(0, 9), st.integers(0, 900), st.integers(0, 900))
+def test_grid_children_never_overlap_and_keep_their_order(children, columns, gap, width, height):
+    leaves = [{"type": "leaf", "content": (4, 4), **child} for child in children]
+    tree = numbered({"type": "box", "display": "grid", "columns": columns, "gap": gap, "children": leaves})
+    result = resolve_layout(tree, width, height, measure=content_size)
+
+    placed = [result.boxes[node["id"]] for node in tree["children"]]
+    for index, box in enumerate(placed):
+        assert all(
+            box.x >= other.x1 or other.x >= box.x1 or box.y >= other.y1 or other.y >= box.y1 for other in placed[:index]
+        )
+    starts = [(box.y, box.x) for box in placed]
+    assert starts == sorted(starts)
+
+
+@settings(max_examples=300, deadline=None)
+@given(
+    st.lists(st.integers(0, 90), min_size=1, max_size=30),
+    st.integers(1, 7),
+    st.integers(0, 9),
+    st.integers(100, 900),
+)
+def test_masonry_puts_each_child_into_the_shortest_column(heights, columns, gap, width):
+    leaves = [{"type": "leaf", "content": (0, height)} for height in heights]
+    tree = numbered({"type": "box", "display": "masonry", "columns": columns, "gap": gap, "children": leaves})
+    result = resolve_layout(tree, width, 300, measure=content_size)
+
+    # Of equally short columns it takes the next one after the last child, starting again at the left.
+    ends, next_column = [0] * columns, 0
+    column_width = (width - gap * (columns - 1)) / columns
+    for node, height in zip(tree["children"], heights, strict=True):
+        shortest = [column for column in range(columns) if ends[column] == min(ends)]
+        column = next((column for column in shortest if column >= next_column), shortest[0])
+        next_column = column + 1
+        box = result.boxes[node["id"]]
+        assert (box.y, box.h) == (ends[column], height)
+        assert abs(box.x - column * (column_width + gap)) <= 0.51
+        assert abs(box.x1 - column * (column_width + gap) - column_width) <= 0.51
+        ends[column] += height + gap
 
 
 # -- agreement with layout() -------------------------------------------------

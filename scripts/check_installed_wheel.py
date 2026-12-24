@@ -79,9 +79,16 @@ def main() -> None:
     check_panics()
 
     # Exercise the native module and the public API, with every dependency installed.
-    rectangles = _native.place_in_columns(400, 3, 8, [50, 20, 30, 10], masonry=True)
-    if rectangles[-1] != (136, 28, 128, 10):
-        sys.exit(f"unexpected native geometry: {rectangles}")
+    heights = {"a": 50, "b": 20, "c": 30, "d": 10}
+    masonry = {"type": "box", "id": "root", "display": "masonry", "columns": 3, "gap": 8}
+    geometry = odl_layout.resolve_layout(
+        {**masonry, "children": [{"type": "leaf", "id": name} for name in heights]},
+        400,
+        300,
+        measure=lambda leaf, constraints: odl_layout.MeasuredSize(0, heights[leaf["id"]]),
+    )
+    if geometry.boxes["d"] != odl_layout.Box(136, 28, 128, 10):
+        sys.exit(f"unexpected geometry: {geometry}")
     odl_layout.layout([{"type": "column", "children": [{"type": "text", "value": "Hello"}]}], 400, 300)
 
     result = {

@@ -35,7 +35,8 @@ class OverflowCode(StrEnum):
     """The children of a container need more than its space inside the padding."""
     CONTENT = "content"
     """What is drawn of a leaf, such as a text, is larger than its frame. For :func:`odl_layout.resolve_layout` that is
-    what ``measure`` returns for the final frame."""
+    what ``measure`` returns for the final frame. There a child can also be larger than its cell in ``grid``, or
+    than its column in ``masonry``, and cover the next one. ``available`` is then the size of that cell."""
     ROOT = "root"
     """The top-level box is larger than the size passed to :func:`odl_layout.resolve_layout`. Only that gives this."""
 

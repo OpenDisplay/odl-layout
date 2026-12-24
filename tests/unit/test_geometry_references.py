@@ -47,7 +47,7 @@ def unrounded(monkeypatch):
 
     def lay_out(case):
         boxes = resolve_layout(case["tree"], case["width"], case["height"], measure=words).boxes
-        return {node_id: list(edges) for node_id, (edges, _) in zip(boxes, frames, strict=True)}
+        return {node_id: list(frame.edges) for node_id, frame in zip(boxes, frames, strict=True)}
 
     return lay_out
 

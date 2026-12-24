@@ -173,28 +173,303 @@ def test_automatic_minimum_is_the_min_content_width():
     assert result.boxes["fixed"] == Box(80, 0, 350, 300)
 
 
-def test_every_flex_property_has_an_effect():
-    """A property that validation accepts must reach the engine or be refused."""
-    nodes = json_schema()["$defs"]
-    names = nodes["flex_container_in_flex"]["properties"].keys() - {"display"}
+@pytest.mark.parametrize("display", ["flex", "grid", "masonry"])
+def test_every_property_has_an_effect(display):
+    """A property that validation accepts must reach the engine."""
     changed = {
-        "direction": "column",
-        "wrap": True,
-        "justify": "end",
-        "align": "start",
-        "align_self": "end",
-        "padding": 3,
-        "gap": 3,
-        "row_gap": 3,
-        "column_gap": 3,
-        "grow": 3,
-        "shrink": 3,
+        **dict.fromkeys(["gap", "row_gap", "column_gap", "padding", "aspect_ratio"], 3),
         **dict.fromkeys(["w", "h", "min_w", "min_h", "max_w", "max_h"], 3),
+        "columns": 3,
     }
-    assert names - changed.keys() == {"aspect_ratio"}
-    plain = geometry_engine.styled_node({}, 0)
+    if display == "flex":
+        del changed["columns"]
+        changed |= {"direction": "column", "wrap": True, "justify": "end", "align": "start"}
+        changed |= {"align_self": "end", "grow": 3, "shrink": 3}
+    elif display == "grid":
+        changed |= {"rows": 3, "span": 2, "row_span": 2}
+    names = json_schema()["$defs"][f"{display}_container_in_{display}"]["properties"].keys()
+    assert names - {"display"} == changed.keys()
+
+    parent = {"display": display, "columns": 4}
+    plain = geometry_engine.styled_node({"display": display}, 0, parent)
     for name, value in changed.items():
-        assert geometry_engine.styled_node({name: value}, 0) != plain, name
+        assert geometry_engine.styled_node({"display": display, name: value}, 0, parent) != plain, name
+
+
+# -- grid and masonry -------------------------------------------------------
+
+
+def columns_of(display, *children, **properties):
+    return {"type": "box", "id": "root", "display": display, **properties, "children": list(children)}
+
+
+def test_grid_shares_columns_and_rows():
+    children = [leaf(name) for name in "abcd"]
+    assert frames(columns_of("grid", *children, columns=3, rows=2, gap=8)) == {
+        "root": (0, 0, 400, 300),
+        "a": (0, 0, 128, 146),
+        "b": (136, 0, 128, 146),
+        "c": (272, 0, 128, 146),
+        "d": (0, 154, 128, 146),
+    }
+
+
+def test_masonry_stacks_into_the_shortest_column():
+    children = [leaf(name, 0, height) for name, height in zip("abcd", (50, 20, 30, 10))]
+    result = frames(columns_of("masonry", *children, columns=3, gap=8))
+    assert result["d"] == (136, 28, 128, 10)
+
+
+def test_span_is_limited_to_the_columns():
+    tree = columns_of("grid", leaf("a", span=9), leaf("b", row_span=2), leaf("c"), columns=2, rows=3)
+    result = frames(tree)
+    assert result["a"] == (0, 0, 400, 100)
+    assert result["b"] == (0, 100, 200, 200)
+    assert result["c"] == (200, 100, 200, 100)
+
+
+def test_grids_and_masonry_inside_padded_boxes_add_up_from_the_request_root():
+    masonry = columns_of(
+        "masonry", leaf("a", 0, 30), leaf("b", 0, 10), leaf("c", 0, 7), columns=2, padding=[1, 2, 3, 4]
+    )
+    grid = columns_of("grid", masonry | {"id": "masonry", "span": 2}, leaf("d"), columns=3, padding=5, gap=4)
+    result = frames(flex("top", flex("left", w=20), grid | {"grow": 1}, padding=10))
+    assert result["root"] == (30, 10, 360, 280)
+    assert result["masonry"] == (35, 15, 232, 270)
+    assert (result["a"], result["b"]) == ((39, 16, 113, 30), (152, 16, 113, 10))
+    assert result["c"] == (152, 26, 113, 7)
+    assert result["d"] == (271, 15, 114, 270)
+
+
+@pytest.mark.parametrize("display", ["grid", "masonry"])
+def test_columns_share_their_edges_in_an_odd_width(display):
+    result = frames(columns_of(display, *[leaf(name, 0, 10) for name in "abcdefg"], columns=7), 297)
+    edges = [result[name][0] for name in "abcdefg"] + [297]
+    assert edges == [0, 42, 85, 127, 170, 212, 255, 297]
+    assert [result[name][2] for name in "abcdefg"] == [end - start for start, end in zip(edges, edges[1:])]
+
+
+def test_rows_grow_with_their_content_and_share_what_is_left():
+    children = [leaf("a", 0, 50), leaf("b", 0, 20), leaf("c", 0, 10)]
+    result = frames(columns_of("grid", *children, columns=2), 400, 100)
+    assert (result["a"], result["b"], result["c"]) == ((0, 0, 200, 70), (200, 0, 200, 70), (0, 70, 200, 30))
+    assert frames(columns_of("grid", *children, columns=2, rows=2), 400, 100)["c"] == (0, 50, 200, 50)
+
+
+@pytest.mark.parametrize("display", ["grid", "masonry"])
+@pytest.mark.parametrize(("properties", "axis", "required"), [({"w": 500}, "width", 500), ({"h": 450}, "height", 450)])
+def test_overflow_of_grids_and_masonry_on_both_axes(display, properties, axis, required):
+    result = resolve(columns_of(display, leaf("a", **properties), columns=1))
+    assert [getattr(result.boxes["a"], side) for side in ("x", "y")] == [0, 0]
+    available = {"width": 400, "height": 300}[axis]
+    of_child = [GeometryOverflow("a", OverflowCode.CONTENT, axis, available, required)] if axis == "width" else []
+    assert result.overflows == [GeometryOverflow("root", OverflowCode.CHILDREN, axis, available, required), *of_child]
+
+
+@pytest.mark.parametrize("display", ["grid", "masonry"])
+def test_content_wider_than_its_column_is_reported_and_moves_nothing(display):
+    result = resolve(columns_of(display, leaf("a", 250, 20), leaf("b", 10, 20), columns=2))
+    assert (result.boxes["a"].w, result.boxes["b"].x) == (200, 200)
+    assert result.overflows == [GeometryOverflow("a", OverflowCode.CONTENT, "width", 200, 250)]
+
+
+@pytest.mark.parametrize("display", ["grid", "masonry"])
+@pytest.mark.parametrize("child", [leaf("a", 10, 10, w=250), {**flex("a", leaf("b", 10, 10)), "w": 250}])
+def test_a_child_larger_than_its_cell_is_reported(display, child):
+    result = resolve(columns_of(display, child, leaf("neighbor", 10, 10), columns=2, gap=20))
+    assert (result.boxes["a"].w, result.boxes["neighbor"].x) == (250, 210)
+    assert result.overflows == [GeometryOverflow("a", OverflowCode.CONTENT, "width", 190, 250)]
+
+
+def test_a_child_higher_than_its_row_is_reported():
+    children = [leaf("a", w=150), leaf("b", h=90), leaf("c", h=300, row_span=2), leaf("d", h=50), leaf("e", h=51)]
+    result = resolve(columns_of("grid", *children, columns=3, rows=["1fr", "1fr", "1fr"], padding=5, gap=10), 400, 180)
+    assert result.boxes["b"] == Box(138, 5, 124, 90)
+    assert result.overflows == [
+        GeometryOverflow("root", OverflowCode.CHILDREN, "height", 170, 300),
+        GeometryOverflow("a", OverflowCode.CONTENT, "width", 123, 150),
+        GeometryOverflow("b", OverflowCode.CONTENT, "height", 50, 90),
+        GeometryOverflow("c", OverflowCode.CONTENT, "height", 110, 300),
+        GeometryOverflow("e", OverflowCode.CONTENT, "height", 50, 51),
+    ]
+
+
+def test_a_child_and_its_content_larger_than_the_cell_give_one_entry():
+    result = resolve(columns_of("grid", leaf("a", 270, 10, w=250), leaf("b", 210, 10, w=150), columns=2))
+    assert result.overflows == [
+        GeometryOverflow("a", OverflowCode.CONTENT, "width", 200, 270),
+        GeometryOverflow("b", OverflowCode.CONTENT, "width", 150, 210),
+    ]
+
+
+@pytest.mark.parametrize("display", ["grid", "masonry"])
+@pytest.mark.parametrize("columns", [3, 7, 9])
+@pytest.mark.parametrize("width", [100, 101, 296, 400])
+def test_a_rounded_cell_gives_no_entry(display, columns, width):
+    rounding = {"rows": 7} if display == "grid" else {}
+    spans = [{"span": 2}, {"span": columns}, {"row_span": 2}] if display == "grid" else []
+    kinds = [{}, {"w": "100%"}, {"w": "100%", "aspect_ratio": 3}, *spans]
+    children = [leaf(f"n{i}", **kinds[i % len(kinds)]) for i in range(11)]
+    boxed = {**columns_of(display, *children, columns=columns, gap=1.3, **rounding), "id": "inner", "w": "33.3%"}
+    result = resolve(flex("root", boxed, padding=0.7), width, 1000)
+    assert [overflow for overflow in result.overflows if overflow.axis == "width"] == []
+
+
+@pytest.mark.parametrize("display", ["grid", "masonry"])
+def test_hidden_children_leave_no_cell(display):
+    a, b, c = (leaf(name, 5, 10) for name in "abc")
+    gone = resolve(columns_of(display, a, {**b, "visible": False}, c, columns=2))
+    assert gone.boxes == resolve(columns_of(display, a, c, columns=2)).boxes
+    assert gone.unplaced == [UnplacedNode("b", UnplacedReason.HIDDEN)]
+
+
+@pytest.mark.parametrize("display", ["grid", "masonry"])
+def test_grids_without_size_or_children(display):
+    assert frames(columns_of(display, columns=3, padding=2)) == {"root": (0, 0, 400, 300)}
+    result = resolve(columns_of(display, leaf("a", 3, 4), leaf("b"), columns=2, gap=6), 0, 0)
+    assert result.boxes["root"] == Box(0, 0, 0, 0)
+    assert result.boxes["b"].w == 0
+    assert {overflow.node_id for overflow in result.overflows} == {"root", "a"}
+
+
+@pytest.mark.parametrize("display", ["flex", "grid", "masonry"])
+def test_the_order_of_the_keys_and_earlier_layouts_change_nothing(display):
+    children = [leaf(f"n{i}", 5, 10 + i % 3) for i in range(9)]
+    tree = columns_of(display, *children, gap=3, padding=4, **({"wrap": True} if display == "flex" else {"columns": 4}))
+    expected = resolve(tree)
+    resolve(columns_of(display, *reversed(children), **({} if display == "flex" else {"columns": 3})))
+    backwards = dict(reversed(tree.items())) | {"children": [dict(reversed(child.items())) for child in children]}
+    assert resolve(tree) == resolve(backwards) == expected
+
+
+# -- aspect ratio -----------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("properties", "expected"),
+    [
+        ({}, (400, 200)),
+        ({"h": 50}, (100, 50)),
+        ({"w": "50%"}, (200, 100)),
+        ({"max_h": 50}, (100, 50)),
+        ({"min_h": 250}, (500, 250)),
+        ({"w": 30, "h": 40}, (30, 40)),
+    ],
+)
+def test_a_ratio_takes_precedence_over_filling_the_request(properties, expected):
+    assert frames(flex("root", aspect_ratio=2, **properties), 400, 400)["root"] == (0, 0, *expected)
+
+
+# What the ratio of 2 makes of content of 100 by 10 pixels in a box of 400 by 300.
+FILLED = {
+    ("flex", "row", "stretch"): (600, 300),
+    ("flex", "row", "start"): (100, 50),
+    ("flex", "column", "stretch"): (400, 200),
+    ("flex", "column", "center"): (100, 50),
+    ("grid",): (200, 100),
+    ("masonry",): (200, 100),
+}
+
+
+@pytest.mark.parametrize("parent", FILLED, ids=" ".join)
+@pytest.mark.parametrize("kind", ["leaf", "flex", "grid", "masonry"])
+@pytest.mark.parametrize(
+    ("properties", "height"),
+    [
+        ({}, None),
+        ({"w": 100}, 50),
+        ({"h": 40}, 40),
+        ({"max_w": 60}, 30),
+        ({"max_h": 25}, 25),
+        ({"max_w": 60, "max_h": 50}, 30),
+        ({"min_w": 700}, 350),
+        ({"min_h": 320}, 320),
+        ({"w": 100, "max_h": 20}, 20),
+        ({"h": 40, "max_w": 50}, 25),
+    ],
+)
+def test_a_ratio_holds_in_every_parent(parent, kind, properties, height):
+    display, *directions = parent
+    content = leaf("content", 100, 10)
+    child = {**content, "id": "child"} if kind == "leaf" else {**columns_of(kind, content), "id": "child"}
+    if kind in ("grid", "masonry"):
+        child["columns"] = 1
+    child |= {"aspect_ratio": 2, **properties}
+    if display == "flex":
+        direction, align = directions
+        tree = flex("root", child | {"shrink": 0}, direction=direction, align=align)
+    else:
+        tree = columns_of(display, child, columns=2)
+    height = height or FILLED[parent][1]
+    assert frames(tree)["child"][2:] == (2 * height, height)
+
+
+def child_with_ratio(kind, **properties):
+    if kind == "leaf":
+        return leaf("a", 30, 10, aspect_ratio=2, **properties)
+    return {**columns_of(kind, leaf("content", 30, 10)), "id": "a", "aspect_ratio": 2, **properties}
+
+
+@pytest.mark.parametrize("kind", ["leaf", "flex"])
+@pytest.mark.parametrize("align", ["stretch", "center"])
+@pytest.mark.parametrize(
+    ("direction", "size", "properties", "expected"),
+    [
+        ("row", (400, 400), {"w": 900}, (400, 200)),
+        ("row", (400, 400), {"w": 40, "grow": 1}, (400, 200)),
+        ("row", (400, 100), {"grow": 1}, (400, 200)),
+        ("row", (400, 100), {"grow": 1, "max_h": 50}, (100, 50)),
+        ("row", (400, 400), {"grow": 1, "max_h": "10%"}, (80, 40)),
+        ("row", (400, 400), {"w": 100, "max_h": "10%"}, (80, 40)),
+        ("row", (400, 400), {"w": 900, "max_w": "100%"}, (400, 200)),
+        ("row", (400, 400), {"grow": 1, "min_h": 250}, (500, 250)),
+        ("column", (400, 100), {"h": 900}, (200, 100)),
+        ("column", (400, 100), {"h": 40, "grow": 1}, (200, 100)),
+        ("column", (400, 100), {"grow": 1, "max_w": 90}, (90, 45)),
+        ("column", (400, 100), {"h": 40, "max_w": "10%"}, (40, 20)),
+        # The size across is set and stays.
+        ("row", (400, 400), {"h": 40, "grow": 1}, (400, 40)),
+        ("row", (400, 400), {"h": 900}, (400, 900)),
+        ("column", (400, 100), {"w": 40, "grow": 1}, (40, 100)),
+        ("column", (400, 100), {"w": 900}, (900, 100)),
+    ],
+)
+def test_a_ratio_holds_after_growing_and_shrinking(kind, align, direction, size, properties, expected):
+    tree = flex("root", child_with_ratio(kind, **properties), direction=direction, align=align)
+    assert frames(tree, *size)["a"][2:] == expected
+
+
+@pytest.mark.parametrize("kind", ["leaf", "flex", "grid", "masonry"])
+@pytest.mark.parametrize(
+    ("direction", "size", "expected"),
+    [("row", (400, 400), (400, 200)), ("column", (400, 100), (200, 100))],
+)
+def test_a_stretched_ratio_follows_the_size_it_shrinks_to(kind, direction, size, expected):
+    child = child_with_ratio(kind, **({} if kind in ("leaf", "flex") else {"columns": 1}))
+    result = resolve(flex("root", child, direction=direction), *size)
+    assert (result.boxes["a"].w, result.boxes["a"].h) == expected
+    assert not result.overflows
+
+
+@pytest.mark.parametrize("kind", ["leaf", "flex"])
+@pytest.mark.parametrize("align", ["stretch", "start"])
+@pytest.mark.parametrize("direction", ["row", "column"])
+@pytest.mark.parametrize("outer", ["row", "column"])
+def test_a_box_that_follows_its_content_fits_a_ratio(kind, align, direction, outer):
+    box = flex("box", child_with_ratio(kind), direction=direction, align=align)
+    boxes = frames(flex("root", box, direction=outer, align="start"))
+    assert boxes["box"] == boxes["a"] == (0, 0, 30, 15)
+
+
+@pytest.mark.parametrize("kind", ["leaf", "flex"])
+def test_a_box_that_wraps_does_not_stretch_a_ratio(kind):
+    tree = flex("root", child_with_ratio(kind), wrap=True)
+    assert frames(tree)["a"] == (0, 0, 30, 15)
+
+
+def test_padding_wins_over_a_ratio():
+    box = {**flex("a"), "h": 5, "aspect_ratio": 4, "padding": 3}
+    assert frames(columns_of("masonry", box, columns=1))["a"] == (0, 0, 20, 6)
 
 
 # -- measuring --------------------------------------------------------------
@@ -422,8 +697,7 @@ def nested(depth):
         (flex("root", padding=math.inf), "root: padding must be"),
         (flex("root", gap=10**400), "root: gap must be"),
         # The rest of the schema follows with L3.3a.
-        ({"type": "box", "id": "root", "display": "grid", "columns": 2}, "root: display: grid is not supported yet"),
-        (flex("root", leaf("a", aspect_ratio=2)), "a: aspect_ratio is not supported yet"),
+        ({"type": "box", "id": "root", "display": "grid"}, "root: columns is required with display: grid"),
     ],
 )
 def test_invalid_trees_name_the_node_and_field(tree, message):
@@ -492,16 +766,57 @@ def test_layout_does_not_take_a_box():
 # -- limits -----------------------------------------------------------------
 
 
-def test_deepest_layout_fits_on_a_small_stack():
+@pytest.mark.parametrize("display", ["flex", "grid", "masonry"])
+def test_deepest_layout_fits_on_a_small_stack(display):
+    tree = leaf("leaf", 5, 5)
+    for level in range(geometry.MAX_DEPTH - 1):
+        columns = {} if display == "flex" else {"columns": 2}
+        tree = {**columns_of(display, tree, **columns), "id": f"box{level}"}
     results = []
     size = threading.stack_size(512 * 1024)
     try:
-        thread = threading.Thread(target=lambda: results.append(resolve(nested(geometry.MAX_DEPTH))))
+        thread = threading.Thread(target=lambda: results.append(resolve(tree)))
         thread.start()
         thread.join()
     finally:
         threading.stack_size(size)
     assert len(results[0].boxes) == geometry.MAX_DEPTH
+
+
+def test_grids_with_too_many_rows_are_refused():
+    def rows(count, span):
+        return columns_of("grid", *[leaf(f"n{i}", 1, 1, row_span=span) for i in range(count)], columns=1)
+
+    result = resolve(rows(99, 100), 10, 9900)
+    assert result.boxes["n98"] == Box(0, 9800, 10, 100)
+    with pytest.raises(LayoutError, match="root: The row_span of all children can add up to at most 9999"):
+        resolve(rows(100, 100))
+    nothing_visible = rows(100, 100)
+    for child in nothing_visible["children"]:
+        child["visible"] = False
+    assert len(resolve(nothing_visible).unplaced) == 100
+
+
+@pytest.mark.parametrize("display", ["grid", "masonry"])
+def test_grids_inside_boxes_that_wrap_are_stopped_too(display):
+    big = {} if display == "masonry" else {"rows": 100}
+    children = [columns_of(display, leaf(f"in{i}", 1, 1), columns=100, **big) | {"id": f"grid{i}"} for i in range(1000)]
+    for level in range(29):
+        direction = ["row", "column"][level % 2]
+        children = [flex(f"box{level}", *children, wrap=True, direction=direction, max_w="70%", grow=1)]
+    started = time.thread_time()
+    with pytest.raises(LayoutError, match="needs too much work"):
+        resolve(flex("root", *children))
+    # At most about one second everywhere. The rest is for slow or busy machines.
+    assert time.thread_time() - started < 5
+
+
+def test_every_column_in_masonry_counts_as_work(monkeypatch):
+    # With 100 columns a masonry box takes as long as one with many children, above all with musl.
+    monkeypatch.setattr(geometry_engine, "MAX_WORK", 100)
+    resolve(columns_of("masonry", leaf("a"), columns=10))
+    with pytest.raises(LayoutError, match="needs too much work"):
+        resolve(columns_of("masonry", leaf("a"), columns=100))
 
 
 def test_too_deep_too_many_and_endless_trees_are_refused():
@@ -598,6 +913,18 @@ def test_sizes_that_grow_with_every_level_are_refused():
     for level in range(30):
         tree = flex(f"box{level}", {**tree, "w": "999%", "shrink": 0})
     with pytest.raises(LayoutError, match="extends beyond 1000000 pixels"):
+        resolve(tree)
+
+
+def test_sizes_that_become_infinite_are_refused_with_the_name_of_the_leaf():
+    def grown(node, ratio):
+        return {**node, "min_w": "999%", "min_h": "999%", "aspect_ratio": ratio}
+
+    tree = grown(leaf("leaf", 5, 5), 100)
+    for level in range(20):
+        box = columns_of("masonry", tree, columns=1) if level % 3 else flex("box", tree)
+        tree = grown({**box, "id": f"box{level}"}, 0.01 if level % 2 else 100)
+    with pytest.raises(LayoutError, match="leaf: The layout extends beyond 1000000 pixels"):
         resolve(tree)
 
 

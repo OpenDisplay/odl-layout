@@ -14,7 +14,7 @@ from odl_renderer import should_show_element
 
 from .engine import CONTAINERS
 from .errors import LayoutError
-from .geometry_engine import Edges, GeometryEngine, Leaf, StyledNode, padding_sides, styled_node
+from .geometry_engine import Edges, Frame, GeometryEngine, Leaf, StyledNode, padding_sides, styled_node
 from .measure import MeasureLeaf
 from .report import OverflowCode
 from .schema.resources import SCHEMA
@@ -25,10 +25,13 @@ from .units import Box
 # more on how its boxes are nested than on their number, and `MAX_WORK` limits that.
 MAX_NODES = 5000
 
-# The engine calls itself for every level. At this depth it needs less than 256 KiB of stack, while the
+# The engine calls itself for every level. At this depth it needs less than 320 KiB of stack, while the
 # smallest thread stacks in use are 512 KiB. `MAX_WORK` limits the work of deep trees. Layouts started inside
 # `measure` share the limit, because they share the stack.
 MAX_DEPTH = 32
+
+# Taffy ends a grid after 10000 rows and would place the rest on top of each other.
+MAX_ROW_SPANS = 9999
 
 # The limit of the schema for a size in pixels.
 MAX_SIZE: int = SCHEMA["$defs"]["pixels"]["maximum"]
@@ -55,7 +58,7 @@ class GeometryOverflow:
     """A frame that is too small along one axis. Nothing is moved, cut or left out because of it."""
 
     node_id: str
-    """``id`` of the box, leaf or root whose frame is too small."""
+    """``id`` of the box, leaf or root whose frame or cell is too small."""
     code: OverflowCode
     axis: Literal["width", "height"]
     available: int
@@ -121,9 +124,10 @@ def resolve_layout(tree: dict[str, Any], width: float, height: float, *, measure
         nodes, depth = _read(tree, MAX_DEPTH - depth_in_use.levels)
         depth_in_use.levels += depth
         placed = [node for node in nodes if not node.is_hidden]
+        _check_rows(placed)
         frames = _compute(placed, width, height, measure)
 
-    boxes = {node.node_id: _round(edges) for node, (edges, _) in zip(placed, frames)}
+    boxes = {node.node_id: _round(frame.edges) for node, frame in zip(placed, frames)}
     return LayoutGeometry(
         boxes=boxes,
         overflows=_overflows(placed, frames, boxes, _round(Edges(0, 0, width, height))),
@@ -210,12 +214,20 @@ def _read_node(node: Any, parent: _Node | None) -> _Node:
 def _validate(properties: Mapping[str, Any], is_box: bool, parent_display: str | None) -> None:
     if is_box:
         validate_container(properties, parent_display)
-        if properties["display"] != "flex":
-            raise LayoutError(f"display: {properties['display']} is not supported yet")
     elif parent_display is not None:
         validate_child(properties, parent_display)
-    if "aspect_ratio" in properties:
-        raise LayoutError("aspect_ratio is not supported yet")
+
+
+def _check_rows(placed: list[_Node]) -> None:
+    """Refuse a grid that could need more rows than the engine has. Each child starts at most one new row span."""
+    rows: dict[str, int] = {}
+    for node in placed:
+        if node.parent is None or node.parent.properties["display"] != "grid":
+            continue
+        grid_id = node.parent.node_id
+        rows[grid_id] = rows.get(grid_id, 0) + int(node.properties.get("row_span", 1))
+        if rows[grid_id] > MAX_ROW_SPANS:
+            raise LayoutError(f"{grid_id}: The row_span of all children can add up to at most {MAX_ROW_SPANS}")
 
 
 def _check_size(name: str, value: Any) -> None:
@@ -245,9 +257,7 @@ def _stack_depth() -> Iterator[_StackDepth]:
         _depth_in_use.levels = before
 
 
-def _compute(
-    placed: list[_Node], width: float, height: float, measure: MeasureLeaf
-) -> list[tuple[Edges, tuple[float, float]]]:
+def _compute(placed: list[_Node], width: float, height: float, measure: MeasureLeaf) -> list[Frame]:
     if not placed:
         return []
     indexes = {node.node_id: index for index, node in enumerate(placed)}
@@ -255,7 +265,7 @@ def _compute(
         styled_node(
             node.properties,
             None if node.parent is None else indexes[node.parent.node_id],
-            in_column=node.parent is not None and node.parent.properties.get("direction") == "column",
+            None if node.parent is None else node.parent.properties,
             is_measured=not node.is_box,
         )
         for node in placed
@@ -274,9 +284,7 @@ def _round(edges: Edges) -> Box:
     return Box(left, top, right - left, bottom - top)
 
 
-def _overflows(
-    placed: list[_Node], frames: list[tuple[Edges, tuple[float, float]]], boxes: dict[str, Box], request: Box
-) -> list[GeometryOverflow]:
+def _overflows(placed: list[_Node], frames: list[Frame], boxes: dict[str, Box], request: Box) -> list[GeometryOverflow]:
     """Compare the rounded rectangles, so that a difference that cannot be seen is not reported."""
     children: dict[str, list[Box]] = {}
     for node in placed:
@@ -284,20 +292,30 @@ def _overflows(
             children.setdefault(node.parent.node_id, []).append(boxes[node.node_id])
 
     overflows: list[GeometryOverflow] = []
-    for node, (edges, (content_width, content_height)) in zip(placed, frames):
+    for node, (edges, content, cell) in zip(placed, frames):
         node_id, box = node.node_id, boxes[node.node_id]
         if node.parent is None:
             overflows += _compare(node_id, OverflowCode.ROOT, request, [box])
+        contents = [box]
         if not node.is_box:
-            content = Edges(edges.left, edges.top, edges.left + content_width, edges.top + content_height)
-            overflows += _compare(node_id, OverflowCode.CONTENT, box, [_round(content)])
-        elif node_id in children:
+            reach = Edges(edges.left, edges.top, edges.left + content[0], edges.top + content[1])
+            contents.append(_round(reach))
+        overflows += _compare(node_id, OverflowCode.CONTENT, _shared(box, cell), contents)
+        if node_id in children:
             top, right, bottom, left = padding_sides(node.properties.get("padding", 0))
             # A minimum size as a percentage can leave a frame that is smaller than its padding.
             start_x, start_y = min(edges.left + left, edges.right), min(edges.top + top, edges.bottom)
             inner = Edges(start_x, start_y, max(start_x, edges.right - right), max(start_y, edges.bottom - bottom))
             overflows += _compare(node_id, OverflowCode.CHILDREN, _round(inner), children[node_id])
     return overflows
+
+
+def _shared(box: Box, cell: Edges | None) -> Box:
+    """Return the part of a frame inside its cell. Both start at the same corner."""
+    if cell is None:
+        return box
+    space = _round(cell)
+    return Box(box.x, box.y, min(box.w, space.w), min(box.h, space.h))
 
 
 def _compare(node_id: str, code: OverflowCode, space: Box, contents: list[Box]) -> Iterator[GeometryOverflow]:
