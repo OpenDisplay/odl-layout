@@ -19,6 +19,9 @@ jobs:
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           config-file: .release-please-config.json
+          # Paused until this workflow can publish wheels for every platform. Release PRs are
+          # still maintained, but merging one creates no tag, GitHub release or PyPI upload.
+          skip-github-release: true
 
       # release-please bumps the version in pyproject.toml but does not refresh
       # uv.lock (which records the project's own version). Left stale, every
@@ -51,6 +54,12 @@ jobs:
           fi
 
       # The following steps only run if a release was created
+      - name: Refuse an incomplete release
+        if: ${{ steps.release.outputs.release_created }}
+        run: |
+          echo "::error::The build below makes a wheel for this runner only. Publish the wheels tested in test.yml instead."
+          exit 1
+
       - name: Checkout code
         if: ${{ steps.release.outputs.release_created }}
         uses: actions/checkout@v4

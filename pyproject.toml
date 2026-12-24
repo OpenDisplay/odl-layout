@@ -1,6 +1,6 @@
 [build-system]
-requires = ["hatchling"]
-build-backend = "hatchling.build"
+requires = ["maturin>=1.9,<2.0"]
+build-backend = "maturin"
 
 [project]
 name = "odl-layout"
@@ -46,8 +46,19 @@ Homepage = "https://opendisplay.org"
 Repository = "https://github.com/OpenDisplay/odl-layout"
 Documentation = "https://github.com/OpenDisplay/odl-layout#readme"
 
-[tool.hatch.build.targets.wheel]
-packages = ["src/odl_layout"]
+[tool.maturin]
+module-name = "odl_layout._native"
+python-source = "src"
+locked = true
+
+[tool.uv]
+# Rebuild the native module on the next `uv sync` or `uv run` when any of these change.
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "Cargo.toml" },
+    { file = "Cargo.lock" },
+    { file = "rust/**/*.rs" },
+]
 
 [tool.ruff]
 line-length = 120

@@ -46,6 +46,12 @@ uv add odl-layout
 pip install odl-layout
 ```
 
+### From source
+
+Platforms without a prebuilt wheel, and development installs, need [Rust](https://rustup.rs) 1.85 or newer. The
+layout engine includes a small native module, built from [`rust/`](rust). In a checkout, `uv sync --all-extras`
+builds it. Run that again after changing the Rust code to rebuild it.
+
 ## Quickstart
 
 ```python
