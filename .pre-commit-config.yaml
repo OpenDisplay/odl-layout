@@ -16,21 +16,3 @@ repos:
         language: system
         entry: uv run mypy src/
         pass_filenames: false
-      - id: cargo-fmt
-        name: cargo fmt
-        language: system
-        entry: cargo fmt --check
-        types: [rust]
-        pass_filenames: false
-      - id: cargo-clippy
-        name: cargo clippy
-        language: system
-        entry: cargo clippy --locked --all-targets -- -D warnings
-        files: '(\.rs|Cargo\.(toml|lock))$'
-        pass_filenames: false
-      - id: third-party-notices
-        name: third-party notices
-        language: system
-        entry: uv run python scripts/generate_notices.py --check
-        files: '^(Cargo\.(toml|lock)|rust-toolchain\.toml|THIRD_PARTY_NOTICES\.txt|licenses/crates/.*|scripts/generate_notices\.py)$'
-        pass_filenames: false

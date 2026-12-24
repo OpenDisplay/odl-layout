@@ -18,7 +18,7 @@ NOT_RESOURCES = {".py", ".pyc", ".so", ".pyd"}
 
 def test_non_python_files_are_installed() -> None:
     expected = [path for path in SOURCE.rglob("*") if path.is_file() and path.suffix not in NOT_RESOURCES]
-    assert expected, "the native type stub at least must exist"
+    assert expected, "schema resources must exist"
 
     installed = resources.files(odl_layout)
     for path in expected:
@@ -29,7 +29,7 @@ def test_non_python_files_are_installed() -> None:
 def test_licences_are_installed() -> None:
     distribution = metadata.distribution("odl-layout")
 
-    for name in ("LICENSE", "THIRD_PARTY_NOTICES.txt"):
+    for name in ("LICENSE", "licenses/Studio-MIT.txt"):
         assert distribution.read_text(f"licenses/{name}") == (REPOSITORY / name).read_text(encoding="utf-8"), name
 
 

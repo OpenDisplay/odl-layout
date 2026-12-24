@@ -48,10 +48,9 @@ pip install odl-layout
 
 ### From source
 
-Platforms without a prebuilt wheel, and development installs, need [Rust](https://rustup.rs) 1.85 or newer. The
-layout engine includes a small native module, built from [`rust/`](rust). In a checkout, `uv sync --all-extras`
-builds it. Run that again after changing the Rust code to rebuild it. Without Rust, the installation stops at once and says
-so. If you use rustup, it downloads the version pinned in `rust-toolchain.toml` by itself, but only in a checkout.
+The pure Python wheel depends on [odl-taffy](https://github.com/OpenDisplay/odl-taffy).
+Run `uv sync --all-extras` to build the pinned development binding with Rust.
+Release installs use prebuilt binding wheels on supported platforms.
 
 ## Quickstart
 
@@ -752,12 +751,7 @@ uv run pytest
 uv run prek run --all-files                 # ruff, ruff-format, mypy
 uv run python scripts/generate_screenshots.py
 uv run python scripts/generate_schema.py    # after editing src/odl_layout/schema/layout.yml
-uv run python scripts/generate_notices.py   # after changing Cargo.lock or rust-toolchain.toml
 ```
-
-[`rust-toolchain.toml`](rust-toolchain.toml) pins the Rust version of a checkout and of the released wheels, because
-`THIRD_PARTY_NOTICES.txt` lists the parts of its standard library. [rustup](https://rustup.rs) installs that version by
-itself.
 
 Screenshots are rendered from the YAML examples in this README and from
 [`docs/examples/dashboard.yaml`](docs/examples/dashboard.yaml).
@@ -797,7 +791,7 @@ branch by editing the workflow there.
    gh api -X PUT repos/OpenDisplay/odl-layout/pulls/<PR number>/update-branch
    ```
 
-   The run builds and tests the six wheels and the source distribution with the same jobs as a pull request. If one of
+   The run builds and tests the pure Python wheel and the source distribution with the same jobs as a pull request. If one of
    them fails, there is no candidate. Otherwise it stores the artifact `candidate`. It holds `dist/` and `record.json`,
    which lists the version, revision, run id, filenames and SHA-256 hashes.
 
