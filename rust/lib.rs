@@ -67,6 +67,12 @@ fn rectangles_in_columns(
 mod _native {
     use super::*;
 
+    /// Panic on purpose, so that every wheel can prove that Python gets an exception for it.
+    #[pyfunction]
+    fn cause_panic() {
+        panic!("caused on purpose");
+    }
+
     #[pyfunction]
     fn compute(
         py: Python<'_>,
