@@ -24,17 +24,29 @@ def _ref(name: str) -> dict[str, Any]:
 
 
 def _value(definition: dict[str, Any]) -> dict[str, Any]:
+    schema: dict[str, Any] = {"x-kind": "value"}
+    if "unit" in definition:
+        schema["x-unit"] = definition["unit"]
+    schema |= {key: value for key, value in definition.items() if key != "unit"}
     if "items" in definition:
-        return {**definition, "items": _ref(definition["items"])}
-    return definition
+        schema["items"] = _ref(definition["items"])
+    return schema
 
 
-def _property(definition: dict[str, Any], values: list[str] | None = None) -> dict[str, Any]:
-    schema: dict[str, Any] = {"description": definition["description"]}
+def _property(definition: dict[str, Any], mode: str | None = None) -> dict[str, Any]:
+    """Schema of a property, or of its variant in one ``mode`` where that accepts other values."""
+    schema: dict[str, Any] = {
+        "x-kind": "property",
+        "x-roles": definition["roles"],
+        "x-modes": definition["modes"],
+        "description": definition["description"],
+    }
+    if "fallback" in definition:
+        schema["x-fallback"] = definition["fallback"]
     if "enum" in definition:
         schema |= {"type": "string", "enum": definition["enum"]}
     else:
-        refs = [_ref(name) for name in values or definition["values"]]
+        refs = [_ref(name) for name in definition.get("values_by_mode", {}).get(mode, definition["values"])]
         schema |= refs[0] if len(refs) == 1 else {"anyOf": refs}
     if "default" in definition:
         schema["default"] = definition["default"]
@@ -51,14 +63,19 @@ def _node(definitions: dict[str, Any], description: str, mode: str | None, paren
         if not used_in:
             continue
         if name == "display":
-            properties[name] = {"description": definition["description"], "type": "string", "enum": [mode]}
+            properties[name] = {**_property(definition), "enum": [mode]}
         elif used_in[0] in definition.get("values_by_mode", {}):
-            properties[name] = _property(definition, definition["values_by_mode"][used_in[0]])
+            properties[name] = _property(definition, used_in[0])
         else:
             properties[name] = _ref(name)
         if definition.get("required"):
             required.append(name)
-    schema = {"description": description, "type": "object", "properties": properties}
+    schema: dict[str, Any] = {"x-kind": "node"}
+    if mode:
+        schema["x-display"] = mode
+    if parent:
+        schema["x-parent"] = parent
+    schema |= {"description": description, "type": "object", "properties": properties}
     if required:
         schema["required"] = required
     return {**schema, "additionalProperties": False}
@@ -88,6 +105,7 @@ def generate(source: dict[str, Any]) -> dict[str, Any]:
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "$id": f"urn:opendisplay:odl-layout:layout-schema:{source['version']}",
         "$comment": "Generated from layout.yml by scripts/generate_schema.py. Do not edit.",
+        "x-version": source["version"],
         "title": "ODL layout properties",
         "description": "Layout properties of a top-level box. See $defs for children and nested boxes.",
         "anyOf": [_ref(f"{mode}_container") for mode in modes],

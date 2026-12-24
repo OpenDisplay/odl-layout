@@ -103,6 +103,13 @@ ratio, padding and gaps. Default gaps to zero. A row or column gap overrides the
 gap on that axis. Reject unsupported properties and arithmetic in dimensions with a
 field-specific error. Do not evaluate templates.
 
+Size every fractional track as `minmax(0, Nfr)`, so it keeps its share whatever its content
+and wide content overflows and is reported. A count is the same as that many `1fr` tracks.
+Sizes include padding. Resolve percentages against the inner size of the parent in Flexbox, the
+grid area in Grid, and the column width and inner height of the parent in Masonry. For a
+top-level `box`, use the width and height passed to `resolve_layout()`, which an automatic
+size also fills. The descriptions in `layout.yml` state each rule in full.
+
 For three equal columns in 400 px with two 8 px gaps, each column gets 128 px.
 The following fragment describes the layout options on a `box`.
 

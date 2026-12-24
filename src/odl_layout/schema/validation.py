@@ -7,12 +7,13 @@ general JSON Schema library out of the runtime dependencies and lets errors name
 from __future__ import annotations
 
 import re
+import reprlib
 from collections.abc import Mapping
-from functools import cache
+from difflib import get_close_matches
 from typing import Any
 
 from ..errors import LayoutError
-from .resources import json_schema
+from .resources import SCHEMA
 
 _TYPES: dict[str, type | tuple[type, ...]] = {
     "array": list,
@@ -22,7 +23,16 @@ _TYPES: dict[str, type | tuple[type, ...]] = {
     "string": str,
 }
 
-_ARITHMETIC = re.compile(r"\b(calc|min|max|clamp)\s*\(|[\d)]\s*(%|px|fr)?\s*[-+*/]\s*[\w(]")
+_DEFINITIONS: dict[str, Any] = SCHEMA["$defs"]
+
+# Matched against text with single spaces. Between words, an operator needs a space on both sides.
+_ARITHMETIC = re.compile(
+    r"\b(?:calc|min|max|clamp) ?\(|[\w%)] [-+*/] [-\w(.]|[\d%)](?:px|fr)? ?[-+*/] ?[-\d(.]",
+)
+_DATE = re.compile(r"\d+([-/])\d+\1\d+\b")
+
+_SHOWN = reprlib.Repr()
+_SHOWN.maxstring = _SHOWN.maxother = _SHOWN.maxlong = 80
 
 
 def validate_container(properties: Mapping[str, Any], parent: str | None = None) -> None:
@@ -58,24 +68,18 @@ def validate_child(properties: Mapping[str, Any], parent: str) -> None:
     _validate(properties, f"{_mode(parent, 'parent')}_child", None)
 
 
-@cache
-def _definitions() -> dict[str, Any]:
-    definitions: dict[str, Any] = json_schema()["$defs"]
-    return definitions
-
-
 def _require_mapping(properties: Any) -> None:
     if not isinstance(properties, Mapping):
         raise LayoutError(f"Layout properties must be an object, got {type(properties).__name__}")
 
 
 def _mode(value: Any, name: str) -> str:
-    _check_value(name, value, _definitions()["display"])
+    _check_value(name, value, _DEFINITIONS["display"])
     return str(value)
 
 
 def _validate(properties: Mapping[str, Any], node: str, mode: str | None) -> None:
-    schema = _definitions()[node]
+    schema = _DEFINITIONS[node]
     for name, value in properties.items():
         if name not in schema["properties"]:
             raise LayoutError(_not_allowed(name, mode))
@@ -86,37 +90,52 @@ def _validate(properties: Mapping[str, Any], node: str, mode: str | None) -> Non
 
 
 def _not_allowed(name: Any, mode: str | None) -> str:
-    definitions = _definitions()
-    modes = definitions["display"]["enum"]
-    if parents := [m for m in modes if name in definitions[f"{m}_child"]["properties"]]:
+    modes = _DEFINITIONS["display"]["enum"]
+    if parents := [m for m in modes if name in _DEFINITIONS[f"{m}_child"]["properties"]]:
         return f"{name} is only allowed inside a box with display: {_join(parents)}"
-    if own := [m for m in modes if name in definitions[f"{m}_container"]["properties"]]:
+    if own := [m for m in modes if name in _DEFINITIONS[f"{m}_container"]["properties"]]:
         if mode is None:
             return f"{name} is only allowed on a box"
         return f"{name} is not allowed with display: {mode}, only with display: {_join(own)}"
-    return f"Unknown layout property: {name!r}"
+    message = f"Unknown layout property: {_show(name)}"
+    if isinstance(name, str) and len(name) <= 30:
+        known = [key for key, definition in _DEFINITIONS.items() if definition["x-kind"] == "property"]
+        if matches := get_close_matches(name, known, n=1, cutoff=0.7):
+            message += f", did you mean {matches[0]}?"
+    return message
 
 
 def _check_value(name: str, value: Any, schema: dict[str, Any]) -> None:
-    if _matches(value, schema):
+    kinds = _kinds(schema)
+    if any(_matches(value, kind) for kind in kinds):
         return
-    message = f"{name} must be {_expected(schema)}, got {value!r}"
-    if isinstance(value, str) and _ARITHMETIC.search(value):
+    if isinstance(value, list):
+        for kind in kinds:
+            if kind["type"] == "array" and _has_valid_length(value, kind):
+                for index, item in enumerate(value):
+                    _check_value(f"{name}[{index}]", item, kind["items"])
+    message = f"{name} must be {_join([_describe(kind) for kind in kinds])}, got {_show(value)}"
+    if isinstance(value, str) and _is_arithmetic(value):
         message += " (arithmetic is not supported)"
     raise LayoutError(message)
 
 
-def _matches(value: Any, schema: dict[str, Any]) -> bool:
+def _kinds(schema: dict[str, Any]) -> list[dict[str, Any]]:
+    """Return the alternatives a schema accepts, with references resolved."""
     if "$ref" in schema:
-        return _matches(value, _resolve(schema))
+        return _kinds(_DEFINITIONS[schema["$ref"].rpartition("/")[2]])
     if "anyOf" in schema:
-        return any(_matches(value, option) for option in schema["anyOf"])
+        return [kind for option in schema["anyOf"] for kind in _kinds(option)]
+    return [schema]
+
+
+def _matches(value: Any, schema: dict[str, Any]) -> bool:
     kind = schema["type"]
     if not _has_type(value, kind):
         return False
     if kind == "array":
-        in_range = schema["minItems"] <= len(value) <= schema["maxItems"]
-        return in_range and all(_matches(item, schema["items"]) for item in value)
+        (item_kind,) = _kinds(schema["items"])
+        return _has_valid_length(value, schema) and all(_matches(item, item_kind) for item in value)
     if kind == "string":
         if "enum" in schema:
             return value in schema["enum"]
@@ -134,20 +153,30 @@ def _has_type(value: Any, kind: str) -> bool:
     return isinstance(value, _TYPES[kind])
 
 
-def _expected(schema: dict[str, Any]) -> str:
-    """Describe the values a schema accepts."""
-    if "$ref" in schema:
-        return _expected(_resolve(schema))
-    if "anyOf" in schema:
-        return _join([_expected(option) for option in schema["anyOf"]])
+def _has_valid_length(value: list[Any], schema: dict[str, Any]) -> bool:
+    return bool(schema["minItems"] <= len(value) <= schema["maxItems"])
+
+
+def _is_arithmetic(value: str) -> bool:
+    text = " ".join(value[:200].split())
+    return _DATE.match(text) is None and _ARITHMETIC.search(text) is not None
+
+
+def _describe(schema: dict[str, Any]) -> str:
     if "enum" in schema:
         return _join([f'"{word}"' for word in schema["enum"]])
     return str(schema["description"])
 
 
-def _resolve(schema: dict[str, Any]) -> dict[str, Any]:
-    target: dict[str, Any] = _definitions()[schema["$ref"].rpartition("/")[2]]
-    return target
+def _show(value: Any) -> str:
+    """Return a short text for a value of any size."""
+    if isinstance(value, list):
+        return f"a list of {len(value)}"
+    try:
+        return _SHOWN.repr(value)
+    except ValueError:
+        # Python refuses to convert integers with thousands of digits to text.
+        return f"a value of type {type(value).__name__} that is too long to show"
 
 
 def _join(words: list[str]) -> str:

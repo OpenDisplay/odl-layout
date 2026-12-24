@@ -2,6 +2,7 @@
 
 import importlib.util
 import json
+import time
 from pathlib import Path
 
 import pytest
@@ -22,6 +23,42 @@ FLEX = {"display": "flex"}
 GRID = {"display": "grid", "columns": 3}
 MASONRY = {"display": "masonry", "columns": 2}
 CONTAINERS = {"flex": FLEX, "grid": GRID, "masonry": MASONRY}
+
+
+SIZE = ["pixels", "percentage", "auto"]
+ALL = ["flex", "grid", "masonry"]
+BOTH = ["container", "child"]
+
+# The public contract, written out so that a changed definition cannot pass unnoticed:
+# name -> (roles, modes, accepted words or kinds of value, default). Use None for "no default".
+CONTRACT = {
+    "display": (["container"], ALL, ["flex", "grid", "masonry"], None),
+    "direction": (["container"], ["flex"], ["row", "column"], "row"),
+    "wrap": (["container"], ["flex"], ["boolean"], False),
+    "justify": (["container"], ["flex"], ["start", "center", "end", "space-between"], "start"),
+    "align": (["container"], ["flex"], ["start", "center", "end", "stretch"], "stretch"),
+    "columns": (["container"], ["grid", "masonry"], ["count", "fraction_list"], None),
+    "rows": (["container"], ["grid"], ["count", "fraction_list"], None),
+    "gap": (["container"], ALL, ["pixels"], 0),
+    "row_gap": (["container"], ALL, ["pixels"], None),
+    "column_gap": (["container"], ALL, ["pixels"], None),
+    "padding": (["container"], ALL, ["pixels", "pixel_pair", "pixel_sides"], 0),
+    "w": (BOTH, ALL, SIZE, "auto"),
+    "h": (BOTH, ALL, SIZE, "auto"),
+    "min_w": (BOTH, ALL, SIZE, "auto"),
+    "min_h": (BOTH, ALL, SIZE, "auto"),
+    "max_w": (BOTH, ALL, SIZE, "auto"),
+    "max_h": (BOTH, ALL, SIZE, "auto"),
+    "aspect_ratio": (BOTH, ALL, ["ratio"], None),
+    "grow": (["child"], ["flex"], ["weight"], 0),
+    "shrink": (["child"], ["flex"], ["weight"], 1),
+    "align_self": (["child"], ["flex"], ["start", "center", "end", "stretch"], None),
+    "span": (["child"], ["grid"], ["count"], 1),
+    "row_span": (["child"], ["grid"], ["count"], 1),
+}
+REQUIRED = {"flex": {"display"}, "grid": {"display", "columns"}, "masonry": {"display", "columns"}}
+UNITS = {"pixels": "px", "percentage": "%", "fraction": "fr"}
+FALLBACKS = {"row_gap": "gap", "column_gap": "gap", "align_self": "align"}
 
 
 @pytest.fixture(scope="module")
@@ -69,12 +106,15 @@ VALID = [
     ({"grow": 1, "shrink": 0, "align_self": "end"}, "flex"),
     ({"span": 2, "row_span": 3, "aspect_ratio": 1.5}, "grid"),
     ({"w": "auto", "h": 40}, "masonry"),
+    ({"w": "33.33333333%", "h": "0.5%"}, "grid"),
+    ({"display": "grid", "columns": ["1.23456fr", "0.01fr", "999.9fr"]}, None),
 ]
 
 INVALID = [
     # Unknown fields
     ({**FLEX, "colour": "red"}, None, "Unknown layout property: 'colour'"),
     ({"dense": True}, "grid", "Unknown layout property: 'dense'"),
+    ({"display": "grid", "cols": 3}, None, "Unknown layout property: 'cols', did you mean columns?"),
     # Modes
     ({"display": "block"}, None, 'display must be "flex", "grid" or "masonry", got \'block\''),
     ({"display": None}, None, "display must be"),
@@ -82,7 +122,7 @@ INVALID = [
     ({**GRID, "direction": "row"}, None, "direction is not allowed with display: grid, only with display: flex"),
     ({**FLEX, "columns": 2}, None, "columns is not allowed with display: flex, only with display: grid or masonry"),
     ({**MASONRY, "rows": 2}, None, "rows is not allowed with display: masonry"),
-    ({**MASONRY, "columns": ["1fr", "1fr"]}, None, "columns must be a whole number from 1 to 100, got"),
+    ({**MASONRY, "columns": ["1fr", "1fr"]}, None, "columns must be a whole number from 1 to 100, got a list of 2"),
     # Required fields
     ({"display": "grid"}, None, "columns is required with display: grid"),
     ({"display": "masonry"}, "flex", "columns is required with display: masonry"),
@@ -99,8 +139,8 @@ INVALID = [
     ({"w": None}, "flex", "w must be"),
     ({"w": "{{ width }}"}, "flex", "w must be"),
     ({**FLEX, "gap": "10%"}, None, "gap must be pixels as a number from 0 to 10000, got '10%'"),
-    ({"display": "grid", "columns": ["1fr", 200]}, None, "columns must be"),
-    ({"display": "grid", "columns": ["1fr", "auto"]}, None, "columns must be"),
+    ({"display": "grid", "columns": ["1fr", 200]}, None, "columns[1] must be a share"),
+    ({"display": "grid", "columns": ["1fr", "auto"]}, None, "columns[1] must be a share"),
     ({"display": "grid", "columns": "1fr 1fr"}, None, "columns must be"),
     ({**FLEX, "wrap": "true"}, None, "wrap must be true or false"),
     ({**FLEX, "justify": "space-around"}, None, "justify must be"),
@@ -119,10 +159,22 @@ INVALID = [
     ({"span": 1.5}, "grid", "span must be"),
     ({"span": 101}, "grid", "span must be"),
     ({"display": "grid", "columns": []}, None, "columns must be"),
-    ({"display": "grid", "columns": ["0fr"]}, None, "columns must be"),
-    ({"display": "grid", "columns": ["1fr"] * 101}, None, "columns must be"),
-    ({**FLEX, "padding": [1, 2, 3]}, None, "padding must be"),
-    ({**FLEX, "padding": [1, -2]}, None, "padding must be"),
+    (
+        {"display": "grid", "columns": ["0fr"]},
+        None,
+        'columns[0] must be a share from 0.01 to below 1000, written like "1fr"',
+    ),
+    ({"display": "grid", "columns": ["0.009fr"]}, None, "columns[0] must be"),
+    ({"display": "grid", "columns": [".5fr"]}, None, 'written like "1fr" or "0.5fr", got \'.5fr\''),
+    ({"display": "grid", "columns": ["1000fr"]}, None, "columns[0] must be"),
+    ({"w": ".5%"}, "flex", 'a percentage below 1000, written like "50%" or "0.5%"'),
+    ({"w": "100 %"}, "flex", 'written like "50%"'),
+    ({"display": "grid", "columns": ["1fr"] * 101}, None, "got a list of 101"),
+    ({**FLEX, "padding": [1, 2, 3]}, None, "got a list of 3"),
+    ({**FLEX, "padding": [1, -2]}, None, "padding[1] must be pixels"),
+    ({"display": "grid", "columns": ["1fr + 2fr"]}, None, "columns[0] must be a share"),
+    ({"display": "grid", "columns": ["1fr + 2fr"]}, None, "arithmetic is not supported"),
+    ({**FLEX, "padding": ["4 + 4", 8]}, None, "(arithmetic is not supported)"),
 ]
 
 
@@ -145,6 +197,7 @@ VALUES = st.one_of(
     st.booleans(),
     st.integers(-2, 10_002),
     st.floats(allow_nan=False),
+    st.sampled_from(["33.3333%", ".5%", "0.009fr", "0.01fr", "01fr"]),
     st.sampled_from(["auto", "1fr", "0fr", "10%", "10px", "row", "stretch", "start", "center"]),
     st.lists(st.sampled_from([0, 4, "1fr", "10%"]), max_size=5),
 )
@@ -202,6 +255,126 @@ def test_default_is_carried_over_and_valid(name):
             validate_child({name: default}, mode)
 
 
+def kinds_of(schema):
+    if "enum" in schema:
+        return schema["enum"]
+    return [option["$ref"].rpartition("/")[2] for option in schema.get("anyOf", [schema])]
+
+
+def test_properties_match_the_public_contract():
+    found = {
+        name: (entry["x-roles"], entry["x-modes"], kinds_of(entry), entry.get("default"))
+        for name, entry in SCHEMA["$defs"].items()
+        if entry["x-kind"] == "property"
+    }
+    assert found == CONTRACT
+
+
+@pytest.mark.parametrize("mode", [None, *MODES])
+@pytest.mark.parametrize("parent", [None, *MODES])
+def test_nodes_hold_exactly_the_properties_of_their_roles(mode, parent):
+    if mode is None and parent is None:
+        return
+    if mode is None:
+        name = f"{parent}_child"
+    else:
+        name = f"{mode}_container" + (f"_in_{parent}" if parent else "")
+    expected = {
+        key
+        for key, (roles, modes, _, _) in CONTRACT.items()
+        if ("container" in roles and mode in modes) or ("child" in roles and parent in modes)
+    }
+    node = SCHEMA["$defs"][name]
+    assert set(node["properties"]) == expected
+    assert set(node.get("required", [])) == REQUIRED.get(mode, set())
+    assert (node["x-kind"], node.get("x-display"), node.get("x-parent")) == ("node", mode, parent)
+    assert node["additionalProperties"] is False
+    if mode == "masonry":
+        assert kinds_of(node["properties"]["columns"]) == ["count"]
+
+
+def test_every_definition_is_annotated():
+    entries = SCHEMA["$defs"]
+    assert {entry["x-kind"] for entry in entries.values()} == {"value", "property", "node"}
+    assert {name: entry["x-unit"] for name, entry in entries.items() if "x-unit" in entry} == UNITS
+    assert {name: entry["x-fallback"] for name, entry in entries.items() if "x-fallback" in entry} == FALLBACKS
+    assert set(FALLBACKS.values()) <= set(CONTRACT)
+
+
+def test_patterns_need_no_lookaround():
+    patterns = [entry["pattern"] for entry in SCHEMA["$defs"].values() if "pattern" in entry]
+    assert patterns
+    assert not any(marker in pattern for pattern in patterns for marker in ("(?=", "(?!", "(?<"))
+
+
+@pytest.mark.parametrize("name", ["w", "min_w", "max_w", "h", "min_h", "max_h"])
+def test_size_descriptions_state_the_percentage_rule(name):
+    description = SCHEMA["$defs"][name]["description"]
+    for phrase in ("including padding", "cells the child covers in grid", "masonry", "`resolve_layout()`", "`auto`"):
+        assert phrase in description
+
+
+@pytest.mark.parametrize(
+    "value", ["50% - 8", "50%-8", "auto - 8", "8 + -4", "16/9", "2 * (3 + 4)", "min(10, 50%)", "8  +  4"]
+)
+def test_arithmetic_is_named(value):
+    with pytest.raises(LayoutError, match="arithmetic is not supported"):
+        validate_child({"w": value}, "flex")
+
+
+@pytest.mark.parametrize("value", ["2026-12-23", "23/12/2026", "space-around", "-5%", "12px", "1e-5", "red"])
+def test_other_text_is_not_called_arithmetic(value):
+    with pytest.raises(LayoutError) as error:
+        validate_child({"w": value}, "flex")
+    assert "arithmetic" not in str(error.value)
+
+
+HUGE = {
+    "integer": 10**5000,
+    "negative integer": -(10**5000),
+    "text": "x" * 100_000,
+    "spaces": "1" + " " * 100_000,
+    "object": {"a": 10**5000},
+    "nested list": [["1fr"] * 100] * 100,
+}
+
+
+@pytest.mark.parametrize("value", HUGE.values(), ids=HUGE)
+def test_errors_stay_short_for_values_of_any_size(value):
+    started = time.perf_counter()
+    for check in (
+        lambda: validate_child({"w": value}, "flex"),
+        lambda: validate_container({"display": value}),
+        lambda: validate_container({"display": "grid", "columns": [value]}),
+        lambda: validate_child({}, value),
+    ):
+        with pytest.raises(LayoutError) as error:
+            check()
+        assert len(str(error.value)) < 400
+    assert time.perf_counter() - started < 1
+
+
+@pytest.mark.parametrize("name", [10**5000, "x" * 100_000], ids=["integer", "text"])
+def test_errors_stay_short_for_property_names_of_any_size(name):
+    with pytest.raises(LayoutError, match="Unknown layout property") as error:
+        validate_child({name: 1}, "flex")
+    assert len(str(error.value)) < 200
+
+
+def test_schema_is_read_only_at_import(monkeypatch):
+    def refuse(*args, **kwargs):
+        raise AssertionError("file access")
+
+    monkeypatch.setattr("odl_layout.schema.resources._read", refuse)
+    monkeypatch.setattr(Path, "open", refuse)
+    monkeypatch.setattr("builtins.open", refuse)
+    validate_child({"span": 2}, "grid")
+    assert schema_version() == "1.0"
+    json_schema()["$defs"].clear()
+    validate_child({"span": 2}, "grid")
+    assert json_schema() == SCHEMA
+
+
 def test_missing_display_and_wrong_shape_are_named():
     with pytest.raises(LayoutError, match="display is required"):
         validate_container({})
@@ -219,6 +392,7 @@ def test_values_json_schema_libraries_may_let_through_are_rejected(value):
 
 def test_version_is_declared_once_and_carried_over():
     assert schema_version() == DEFINITIONS["version"]
+    assert SCHEMA["x-version"] == DEFINITIONS["version"]
     assert SCHEMA["$id"].endswith(f":{DEFINITIONS['version']}")
 
 
