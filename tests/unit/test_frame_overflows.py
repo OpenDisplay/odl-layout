@@ -256,6 +256,20 @@ def test_colored_text_counts_by_the_ink_of_its_parts(extra):
     ]
 
 
+@pytest.mark.parametrize("exact", [False, pytest.param(True, marks=needs_exact_layout)])
+@pytest.mark.parametrize("value", ["21.5", "[red]21.5[/red]"])
+@pytest.mark.parametrize("colors", ["False", "0", "off", "true", "", 0, None, False, True])
+def test_the_renderer_decides_whether_text_has_colors(colors, value, exact):
+    """Without ``exact_layout`` it takes any text that is not empty for yes, also ``"False"``."""
+    extra = {"parse_colors": colors, "value": value, "size": 33} | ({"exact_layout": True} if exact else {})
+    payload = container("stack", text(**extra), w=40, h=20)
+    right, bottom = ink_right_and_bottom(layout([payload], 400, 300))
+    assert found(payload, 400, 300) == [
+        ("text", "content", "width", 40, right),
+        ("text", "content", "height", 20, bottom),
+    ]
+
+
 @pytest.mark.parametrize("plain", [True, False])
 def test_lines_below_the_edge(plain):
     """The space for the lines is measured alike, with colors or without."""

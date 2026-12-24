@@ -458,7 +458,8 @@ def _is_exact(element: dict[str, Any]) -> bool:
 
 
 def _is_drawn_in_parts(element: dict[str, Any]) -> bool:
-    return coerce_bool(element.get("parse_colors", False)) and not _is_exact(element)
+    # Without exact_layout, the renderer takes any text that is not empty for yes, also "false".
+    return bool(element.get("parse_colors", False)) and not _is_exact(element)
 
 
 def _has_icon_of_the_caller(element: dict[str, Any]) -> bool:
