@@ -1,0 +1,1151 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:opendisplay:odl-layout:layout-schema:1.0",
+  "$comment": "Generated from layout.yml by scripts/generate_schema.py. Do not edit.",
+  "title": "ODL layout properties",
+  "description": "Layout properties of a top-level box. See $defs for children and nested boxes.",
+  "anyOf": [
+    {
+      "$ref": "#/$defs/flex_container"
+    },
+    {
+      "$ref": "#/$defs/grid_container"
+    },
+    {
+      "$ref": "#/$defs/masonry_container"
+    }
+  ],
+  "$defs": {
+    "pixels": {
+      "description": "pixels as a number from 0 to 10000",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 10000
+    },
+    "percentage": {
+      "description": "a percentage from \"0%\" to \"999.999%\"",
+      "type": "string",
+      "pattern": "^[0-9]{1,3}(?:\\.[0-9]{1,3})?%$"
+    },
+    "auto": {
+      "description": "\"auto\"",
+      "type": "string",
+      "enum": [
+        "auto"
+      ]
+    },
+    "pixel_pair": {
+      "description": "[vertical, horizontal] pixels",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/pixels"
+      },
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "pixel_sides": {
+      "description": "[top, right, bottom, left] pixels",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/pixels"
+      },
+      "minItems": 4,
+      "maxItems": 4
+    },
+    "count": {
+      "description": "a whole number from 1 to 100",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100
+    },
+    "fraction": {
+      "description": "a share of the free space above \"0fr\" and up to \"999.999fr\"",
+      "type": "string",
+      "pattern": "^(?=.*[1-9])[0-9]{1,3}(?:\\.[0-9]{1,3})?fr$"
+    },
+    "fraction_list": {
+      "description": "a list of 1 to 100 fractions such as \"1fr\"",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/fraction"
+      },
+      "minItems": 1,
+      "maxItems": 100
+    },
+    "weight": {
+      "description": "a number from 0 to 1000",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1000
+    },
+    "ratio": {
+      "description": "width divided by height as a number from 0.01 to 100",
+      "type": "number",
+      "minimum": 0.01,
+      "maximum": 100
+    },
+    "switch": {
+      "description": "true or false",
+      "type": "boolean"
+    },
+    "display": {
+      "description": "How the box arranges its children.",
+      "type": "string",
+      "enum": [
+        "flex",
+        "grid",
+        "masonry"
+      ]
+    },
+    "direction": {
+      "description": "Whether children run from left to right or from top to bottom.",
+      "type": "string",
+      "enum": [
+        "row",
+        "column"
+      ],
+      "default": "row"
+    },
+    "wrap": {
+      "description": "Whether children that do not fit continue on a new line.",
+      "$ref": "#/$defs/switch",
+      "default": false
+    },
+    "justify": {
+      "description": "Distribution of children along the direction.",
+      "type": "string",
+      "enum": [
+        "start",
+        "center",
+        "end",
+        "space-between"
+      ],
+      "default": "start"
+    },
+    "align": {
+      "description": "Alignment of children across the direction.",
+      "type": "string",
+      "enum": [
+        "start",
+        "center",
+        "end",
+        "stretch"
+      ],
+      "default": "stretch"
+    },
+    "columns": {
+      "description": "Number of equal columns or, in a grid, a list with the share of each column.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/count"
+        },
+        {
+          "$ref": "#/$defs/fraction_list"
+        }
+      ]
+    },
+    "rows": {
+      "description": "Number of equal rows or a list with the share of each row. Without it, rows follow their content.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/count"
+        },
+        {
+          "$ref": "#/$defs/fraction_list"
+        }
+      ]
+    },
+    "gap": {
+      "description": "Space between children on both axes.",
+      "$ref": "#/$defs/pixels",
+      "default": 0
+    },
+    "row_gap": {
+      "description": "Vertical space between children. Without it, `gap` applies.",
+      "$ref": "#/$defs/pixels"
+    },
+    "column_gap": {
+      "description": "Horizontal space between children. Without it, `gap` applies.",
+      "$ref": "#/$defs/pixels"
+    },
+    "padding": {
+      "description": "Space between the edges of the box and its children, on all sides or per side.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/pixels"
+        },
+        {
+          "$ref": "#/$defs/pixel_pair"
+        },
+        {
+          "$ref": "#/$defs/pixel_sides"
+        }
+      ],
+      "default": 0
+    },
+    "w": {
+      "description": "Width.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/pixels"
+        },
+        {
+          "$ref": "#/$defs/percentage"
+        },
+        {
+          "$ref": "#/$defs/auto"
+        }
+      ],
+      "default": "auto"
+    },
+    "h": {
+      "description": "Height.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/pixels"
+        },
+        {
+          "$ref": "#/$defs/percentage"
+        },
+        {
+          "$ref": "#/$defs/auto"
+        }
+      ],
+      "default": "auto"
+    },
+    "min_w": {
+      "description": "Smallest width. It wins over `max_w`. With `auto`, content sets the limit in a flex row.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/pixels"
+        },
+        {
+          "$ref": "#/$defs/percentage"
+        },
+        {
+          "$ref": "#/$defs/auto"
+        }
+      ],
+      "default": "auto"
+    },
+    "min_h": {
+      "description": "Smallest height. It wins over `max_h`. With `auto`, content sets the limit in a flex column.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/pixels"
+        },
+        {
+          "$ref": "#/$defs/percentage"
+        },
+        {
+          "$ref": "#/$defs/auto"
+        }
+      ],
+      "default": "auto"
+    },
+    "max_w": {
+      "description": "Largest width. `auto` sets no limit.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/pixels"
+        },
+        {
+          "$ref": "#/$defs/percentage"
+        },
+        {
+          "$ref": "#/$defs/auto"
+        }
+      ],
+      "default": "auto"
+    },
+    "max_h": {
+      "description": "Largest height. `auto` sets no limit.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/pixels"
+        },
+        {
+          "$ref": "#/$defs/percentage"
+        },
+        {
+          "$ref": "#/$defs/auto"
+        }
+      ],
+      "default": "auto"
+    },
+    "aspect_ratio": {
+      "description": "Width divided by height, used when one of them is automatic. Without it, the axes are independent.",
+      "$ref": "#/$defs/ratio"
+    },
+    "grow": {
+      "description": "Share of the free space along the parent's direction that this child takes.",
+      "$ref": "#/$defs/weight",
+      "default": 0
+    },
+    "shrink": {
+      "description": "How strongly this child gives up space along the parent's direction when children do not fit.",
+      "$ref": "#/$defs/weight",
+      "default": 1
+    },
+    "align_self": {
+      "description": "Alignment of this child across the parent's direction. Without it, the parent's `align` applies.",
+      "type": "string",
+      "enum": [
+        "start",
+        "center",
+        "end",
+        "stretch"
+      ]
+    },
+    "span": {
+      "description": "Number of columns this child covers.",
+      "$ref": "#/$defs/count",
+      "default": 1
+    },
+    "row_span": {
+      "description": "Number of rows this child covers.",
+      "$ref": "#/$defs/count",
+      "default": 1
+    },
+    "flex_container": {
+      "description": "A top-level box with display: flex.",
+      "type": "object",
+      "properties": {
+        "display": {
+          "description": "How the box arranges its children.",
+          "type": "string",
+          "enum": [
+            "flex"
+          ]
+        },
+        "direction": {
+          "$ref": "#/$defs/direction"
+        },
+        "wrap": {
+          "$ref": "#/$defs/wrap"
+        },
+        "justify": {
+          "$ref": "#/$defs/justify"
+        },
+        "align": {
+          "$ref": "#/$defs/align"
+        },
+        "gap": {
+          "$ref": "#/$defs/gap"
+        },
+        "row_gap": {
+          "$ref": "#/$defs/row_gap"
+        },
+        "column_gap": {
+          "$ref": "#/$defs/column_gap"
+        },
+        "padding": {
+          "$ref": "#/$defs/padding"
+        },
+        "w": {
+          "$ref": "#/$defs/w"
+        },
+        "h": {
+          "$ref": "#/$defs/h"
+        },
+        "min_w": {
+          "$ref": "#/$defs/min_w"
+        },
+        "min_h": {
+          "$ref": "#/$defs/min_h"
+        },
+        "max_w": {
+          "$ref": "#/$defs/max_w"
+        },
+        "max_h": {
+          "$ref": "#/$defs/max_h"
+        },
+        "aspect_ratio": {
+          "$ref": "#/$defs/aspect_ratio"
+        }
+      },
+      "required": [
+        "display"
+      ],
+      "additionalProperties": false
+    },
+    "grid_container": {
+      "description": "A top-level box with display: grid.",
+      "type": "object",
+      "properties": {
+        "display": {
+          "description": "How the box arranges its children.",
+          "type": "string",
+          "enum": [
+            "grid"
+          ]
+        },
+        "columns": {
+          "$ref": "#/$defs/columns"
+        },
+        "rows": {
+          "$ref": "#/$defs/rows"
+        },
+        "gap": {
+          "$ref": "#/$defs/gap"
+        },
+        "row_gap": {
+          "$ref": "#/$defs/row_gap"
+        },
+        "column_gap": {
+          "$ref": "#/$defs/column_gap"
+        },
+        "padding": {
+          "$ref": "#/$defs/padding"
+        },
+        "w": {
+          "$ref": "#/$defs/w"
+        },
+        "h": {
+          "$ref": "#/$defs/h"
+        },
+        "min_w": {
+          "$ref": "#/$defs/min_w"
+        },
+        "min_h": {
+          "$ref": "#/$defs/min_h"
+        },
+        "max_w": {
+          "$ref": "#/$defs/max_w"
+        },
+        "max_h": {
+          "$ref": "#/$defs/max_h"
+        },
+        "aspect_ratio": {
+          "$ref": "#/$defs/aspect_ratio"
+        }
+      },
+      "required": [
+        "display",
+        "columns"
+      ],
+      "additionalProperties": false
+    },
+    "masonry_container": {
+      "description": "A top-level box with display: masonry.",
+      "type": "object",
+      "properties": {
+        "display": {
+          "description": "How the box arranges its children.",
+          "type": "string",
+          "enum": [
+            "masonry"
+          ]
+        },
+        "columns": {
+          "description": "Number of equal columns or, in a grid, a list with the share of each column.",
+          "$ref": "#/$defs/count"
+        },
+        "gap": {
+          "$ref": "#/$defs/gap"
+        },
+        "row_gap": {
+          "$ref": "#/$defs/row_gap"
+        },
+        "column_gap": {
+          "$ref": "#/$defs/column_gap"
+        },
+        "padding": {
+          "$ref": "#/$defs/padding"
+        },
+        "w": {
+          "$ref": "#/$defs/w"
+        },
+        "h": {
+          "$ref": "#/$defs/h"
+        },
+        "min_w": {
+          "$ref": "#/$defs/min_w"
+        },
+        "min_h": {
+          "$ref": "#/$defs/min_h"
+        },
+        "max_w": {
+          "$ref": "#/$defs/max_w"
+        },
+        "max_h": {
+          "$ref": "#/$defs/max_h"
+        },
+        "aspect_ratio": {
+          "$ref": "#/$defs/aspect_ratio"
+        }
+      },
+      "required": [
+        "display",
+        "columns"
+      ],
+      "additionalProperties": false
+    },
+    "flex_child": {
+      "description": "An element inside a box with display: flex.",
+      "type": "object",
+      "properties": {
+        "w": {
+          "$ref": "#/$defs/w"
+        },
+        "h": {
+          "$ref": "#/$defs/h"
+        },
+        "min_w": {
+          "$ref": "#/$defs/min_w"
+        },
+        "min_h": {
+          "$ref": "#/$defs/min_h"
+        },
+        "max_w": {
+          "$ref": "#/$defs/max_w"
+        },
+        "max_h": {
+          "$ref": "#/$defs/max_h"
+        },
+        "aspect_ratio": {
+          "$ref": "#/$defs/aspect_ratio"
+        },
+        "grow": {
+          "$ref": "#/$defs/grow"
+        },
+        "shrink": {
+          "$ref": "#/$defs/shrink"
+        },
+        "align_self": {
+          "$ref": "#/$defs/align_self"
+        }
+      },
+      "additionalProperties": false
+    },
+    "grid_child": {
+      "description": "An element inside a box with display: grid.",
+      "type": "object",
+      "properties": {
+        "w": {
+          "$ref": "#/$defs/w"
+        },
+        "h": {
+          "$ref": "#/$defs/h"
+        },
+        "min_w": {
+          "$ref": "#/$defs/min_w"
+        },
+        "min_h": {
+          "$ref": "#/$defs/min_h"
+        },
+        "max_w": {
+          "$ref": "#/$defs/max_w"
+        },
+        "max_h": {
+          "$ref": "#/$defs/max_h"
+        },
+        "aspect_ratio": {
+          "$ref": "#/$defs/aspect_ratio"
+        },
+        "span": {
+          "$ref": "#/$defs/span"
+        },
+        "row_span": {
+          "$ref": "#/$defs/row_span"
+        }
+      },
+      "additionalProperties": false
+    },
+    "masonry_child": {
+      "description": "An element inside a box with display: masonry.",
+      "type": "object",
+      "properties": {
+        "w": {
+          "$ref": "#/$defs/w"
+        },
+        "h": {
+          "$ref": "#/$defs/h"
+        },
+        "min_w": {
+          "$ref": "#/$defs/min_w"
+        },
+        "min_h": {
+          "$ref": "#/$defs/min_h"
+        },
+        "max_w": {
+          "$ref": "#/$defs/max_w"
+        },
+        "max_h": {
+          "$ref": "#/$defs/max_h"
+        },
+        "aspect_ratio": {
+          "$ref": "#/$defs/aspect_ratio"
+        }
+      },
+      "additionalProperties": false
+    },
+    "flex_container_in_flex": {
+      "description": "A flex box inside a box with display: flex.",
+      "type": "object",
+      "properties": {
+        "display": {
+          "description": "How the box arranges its children.",
+          "type": "string",
+          "enum": [
+            "flex"
+          ]
+        },
+        "direction": {
+          "$ref": "#/$defs/direction"
+        },
+        "wrap": {
+          "$ref": "#/$defs/wrap"
+        },
+        "justify": {
+          "$ref": "#/$defs/justify"
+        },
+        "align": {
+          "$ref": "#/$defs/align"
+        },
+        "gap": {
+          "$ref": "#/$defs/gap"
+        },
+        "row_gap": {
+          "$ref": "#/$defs/row_gap"
+        },
+        "column_gap": {
+          "$ref": "#/$defs/column_gap"
+        },
+        "padding": {
+          "$ref": "#/$defs/padding"
+        },
+        "w": {
+          "$ref": "#/$defs/w"
+        },
+        "h": {
+          "$ref": "#/$defs/h"
+        },
+        "min_w": {
+          "$ref": "#/$defs/min_w"
+        },
+        "min_h": {
+          "$ref": "#/$defs/min_h"
+        },
+        "max_w": {
+          "$ref": "#/$defs/max_w"
+        },
+        "max_h": {
+          "$ref": "#/$defs/max_h"
+        },
+        "aspect_ratio": {
+          "$ref": "#/$defs/aspect_ratio"
+        },
+        "grow": {
+          "$ref": "#/$defs/grow"
+        },
+        "shrink": {
+          "$ref": "#/$defs/shrink"
+        },
+        "align_self": {
+          "$ref": "#/$defs/align_self"
+        }
+      },
+      "required": [
+        "display"
+      ],
+      "additionalProperties": false
+    },
+    "flex_container_in_grid": {
+      "description": "A flex box inside a box with display: grid.",
+      "type": "object",
+      "properties": {
+        "display": {
+          "description": "How the box arranges its children.",
+          "type": "string",
+          "enum": [
+            "flex"
+          ]
+        },
+        "direction": {
+          "$ref": "#/$defs/direction"
+        },
+        "wrap": {
+          "$ref": "#/$defs/wrap"
+        },
+        "justify": {
+          "$ref": "#/$defs/justify"
+        },
+        "align": {
+          "$ref": "#/$defs/align"
+        },
+        "gap": {
+          "$ref": "#/$defs/gap"
+        },
+        "row_gap": {
+          "$ref": "#/$defs/row_gap"
+        },
+        "column_gap": {
+          "$ref": "#/$defs/column_gap"
+        },
+        "padding": {
+          "$ref": "#/$defs/padding"
+        },
+        "w": {
+          "$ref": "#/$defs/w"
+        },
+        "h": {
+          "$ref": "#/$defs/h"
+        },
+        "min_w": {
+          "$ref": "#/$defs/min_w"
+        },
+        "min_h": {
+          "$ref": "#/$defs/min_h"
+        },
+        "max_w": {
+          "$ref": "#/$defs/max_w"
+        },
+        "max_h": {
+          "$ref": "#/$defs/max_h"
+        },
+        "aspect_ratio": {
+          "$ref": "#/$defs/aspect_ratio"
+        },
+        "span": {
+          "$ref": "#/$defs/span"
+        },
+        "row_span": {
+          "$ref": "#/$defs/row_span"
+        }
+      },
+      "required": [
+        "display"
+      ],
+      "additionalProperties": false
+    },
+    "flex_container_in_masonry": {
+      "description": "A flex box inside a box with display: masonry.",
+      "type": "object",
+      "properties": {
+        "display": {
+          "description": "How the box arranges its children.",
+          "type": "string",
+          "enum": [
+            "flex"
+          ]
+        },
+        "direction": {
+          "$ref": "#/$defs/direction"
+        },
+        "wrap": {
+          "$ref": "#/$defs/wrap"
+        },
+        "justify": {
+          "$ref": "#/$defs/justify"
+        },
+        "align": {
+          "$ref": "#/$defs/align"
+        },
+        "gap": {
+          "$ref": "#/$defs/gap"
+        },
+        "row_gap": {
+          "$ref": "#/$defs/row_gap"
+        },
+        "column_gap": {
+          "$ref": "#/$defs/column_gap"
+        },
+        "padding": {
+          "$ref": "#/$defs/padding"
+        },
+        "w": {
+          "$ref": "#/$defs/w"
+        },
+        "h": {
+          "$ref": "#/$defs/h"
+        },
+        "min_w": {
+          "$ref": "#/$defs/min_w"
+        },
+        "min_h": {
+          "$ref": "#/$defs/min_h"
+        },
+        "max_w": {
+          "$ref": "#/$defs/max_w"
+        },
+        "max_h": {
+          "$ref": "#/$defs/max_h"
+        },
+        "aspect_ratio": {
+          "$ref": "#/$defs/aspect_ratio"
+        }
+      },
+      "required": [
+        "display"
+      ],
+      "additionalProperties": false
+    },
+    "grid_container_in_flex": {
+      "description": "A grid box inside a box with display: flex.",
+      "type": "object",
+      "properties": {
+        "display": {
+          "description": "How the box arranges its children.",
+          "type": "string",
+          "enum": [
+            "grid"
+          ]
+        },
+        "columns": {
+          "$ref": "#/$defs/columns"
+        },
+        "rows": {
+          "$ref": "#/$defs/rows"
+        },
+        "gap": {
+          "$ref": "#/$defs/gap"
+        },
+        "row_gap": {
+          "$ref": "#/$defs/row_gap"
+        },
+        "column_gap": {
+          "$ref": "#/$defs/column_gap"
+        },
+        "padding": {
+          "$ref": "#/$defs/padding"
+        },
+        "w": {
+          "$ref": "#/$defs/w"
+        },
+        "h": {
+          "$ref": "#/$defs/h"
+        },
+        "min_w": {
+          "$ref": "#/$defs/min_w"
+        },
+        "min_h": {
+          "$ref": "#/$defs/min_h"
+        },
+        "max_w": {
+          "$ref": "#/$defs/max_w"
+        },
+        "max_h": {
+          "$ref": "#/$defs/max_h"
+        },
+        "aspect_ratio": {
+          "$ref": "#/$defs/aspect_ratio"
+        },
+        "grow": {
+          "$ref": "#/$defs/grow"
+        },
+        "shrink": {
+          "$ref": "#/$defs/shrink"
+        },
+        "align_self": {
+          "$ref": "#/$defs/align_self"
+        }
+      },
+      "required": [
+        "display",
+        "columns"
+      ],
+      "additionalProperties": false
+    },
+    "grid_container_in_grid": {
+      "description": "A grid box inside a box with display: grid.",
+      "type": "object",
+      "properties": {
+        "display": {
+          "description": "How the box arranges its children.",
+          "type": "string",
+          "enum": [
+            "grid"
+          ]
+        },
+        "columns": {
+          "$ref": "#/$defs/columns"
+        },
+        "rows": {
+          "$ref": "#/$defs/rows"
+        },
+        "gap": {
+          "$ref": "#/$defs/gap"
+        },
+        "row_gap": {
+          "$ref": "#/$defs/row_gap"
+        },
+        "column_gap": {
+          "$ref": "#/$defs/column_gap"
+        },
+        "padding": {
+          "$ref": "#/$defs/padding"
+        },
+        "w": {
+          "$ref": "#/$defs/w"
+        },
+        "h": {
+          "$ref": "#/$defs/h"
+        },
+        "min_w": {
+          "$ref": "#/$defs/min_w"
+        },
+        "min_h": {
+          "$ref": "#/$defs/min_h"
+        },
+        "max_w": {
+          "$ref": "#/$defs/max_w"
+        },
+        "max_h": {
+          "$ref": "#/$defs/max_h"
+        },
+        "aspect_ratio": {
+          "$ref": "#/$defs/aspect_ratio"
+        },
+        "span": {
+          "$ref": "#/$defs/span"
+        },
+        "row_span": {
+          "$ref": "#/$defs/row_span"
+        }
+      },
+      "required": [
+        "display",
+        "columns"
+      ],
+      "additionalProperties": false
+    },
+    "grid_container_in_masonry": {
+      "description": "A grid box inside a box with display: masonry.",
+      "type": "object",
+      "properties": {
+        "display": {
+          "description": "How the box arranges its children.",
+          "type": "string",
+          "enum": [
+            "grid"
+          ]
+        },
+        "columns": {
+          "$ref": "#/$defs/columns"
+        },
+        "rows": {
+          "$ref": "#/$defs/rows"
+        },
+        "gap": {
+          "$ref": "#/$defs/gap"
+        },
+        "row_gap": {
+          "$ref": "#/$defs/row_gap"
+        },
+        "column_gap": {
+          "$ref": "#/$defs/column_gap"
+        },
+        "padding": {
+          "$ref": "#/$defs/padding"
+        },
+        "w": {
+          "$ref": "#/$defs/w"
+        },
+        "h": {
+          "$ref": "#/$defs/h"
+        },
+        "min_w": {
+          "$ref": "#/$defs/min_w"
+        },
+        "min_h": {
+          "$ref": "#/$defs/min_h"
+        },
+        "max_w": {
+          "$ref": "#/$defs/max_w"
+        },
+        "max_h": {
+          "$ref": "#/$defs/max_h"
+        },
+        "aspect_ratio": {
+          "$ref": "#/$defs/aspect_ratio"
+        }
+      },
+      "required": [
+        "display",
+        "columns"
+      ],
+      "additionalProperties": false
+    },
+    "masonry_container_in_flex": {
+      "description": "A masonry box inside a box with display: flex.",
+      "type": "object",
+      "properties": {
+        "display": {
+          "description": "How the box arranges its children.",
+          "type": "string",
+          "enum": [
+            "masonry"
+          ]
+        },
+        "columns": {
+          "description": "Number of equal columns or, in a grid, a list with the share of each column.",
+          "$ref": "#/$defs/count"
+        },
+        "gap": {
+          "$ref": "#/$defs/gap"
+        },
+        "row_gap": {
+          "$ref": "#/$defs/row_gap"
+        },
+        "column_gap": {
+          "$ref": "#/$defs/column_gap"
+        },
+        "padding": {
+          "$ref": "#/$defs/padding"
+        },
+        "w": {
+          "$ref": "#/$defs/w"
+        },
+        "h": {
+          "$ref": "#/$defs/h"
+        },
+        "min_w": {
+          "$ref": "#/$defs/min_w"
+        },
+        "min_h": {
+          "$ref": "#/$defs/min_h"
+        },
+        "max_w": {
+          "$ref": "#/$defs/max_w"
+        },
+        "max_h": {
+          "$ref": "#/$defs/max_h"
+        },
+        "aspect_ratio": {
+          "$ref": "#/$defs/aspect_ratio"
+        },
+        "grow": {
+          "$ref": "#/$defs/grow"
+        },
+        "shrink": {
+          "$ref": "#/$defs/shrink"
+        },
+        "align_self": {
+          "$ref": "#/$defs/align_self"
+        }
+      },
+      "required": [
+        "display",
+        "columns"
+      ],
+      "additionalProperties": false
+    },
+    "masonry_container_in_grid": {
+      "description": "A masonry box inside a box with display: grid.",
+      "type": "object",
+      "properties": {
+        "display": {
+          "description": "How the box arranges its children.",
+          "type": "string",
+          "enum": [
+            "masonry"
+          ]
+        },
+        "columns": {
+          "description": "Number of equal columns or, in a grid, a list with the share of each column.",
+          "$ref": "#/$defs/count"
+        },
+        "gap": {
+          "$ref": "#/$defs/gap"
+        },
+        "row_gap": {
+          "$ref": "#/$defs/row_gap"
+        },
+        "column_gap": {
+          "$ref": "#/$defs/column_gap"
+        },
+        "padding": {
+          "$ref": "#/$defs/padding"
+        },
+        "w": {
+          "$ref": "#/$defs/w"
+        },
+        "h": {
+          "$ref": "#/$defs/h"
+        },
+        "min_w": {
+          "$ref": "#/$defs/min_w"
+        },
+        "min_h": {
+          "$ref": "#/$defs/min_h"
+        },
+        "max_w": {
+          "$ref": "#/$defs/max_w"
+        },
+        "max_h": {
+          "$ref": "#/$defs/max_h"
+        },
+        "aspect_ratio": {
+          "$ref": "#/$defs/aspect_ratio"
+        },
+        "span": {
+          "$ref": "#/$defs/span"
+        },
+        "row_span": {
+          "$ref": "#/$defs/row_span"
+        }
+      },
+      "required": [
+        "display",
+        "columns"
+      ],
+      "additionalProperties": false
+    },
+    "masonry_container_in_masonry": {
+      "description": "A masonry box inside a box with display: masonry.",
+      "type": "object",
+      "properties": {
+        "display": {
+          "description": "How the box arranges its children.",
+          "type": "string",
+          "enum": [
+            "masonry"
+          ]
+        },
+        "columns": {
+          "description": "Number of equal columns or, in a grid, a list with the share of each column.",
+          "$ref": "#/$defs/count"
+        },
+        "gap": {
+          "$ref": "#/$defs/gap"
+        },
+        "row_gap": {
+          "$ref": "#/$defs/row_gap"
+        },
+        "column_gap": {
+          "$ref": "#/$defs/column_gap"
+        },
+        "padding": {
+          "$ref": "#/$defs/padding"
+        },
+        "w": {
+          "$ref": "#/$defs/w"
+        },
+        "h": {
+          "$ref": "#/$defs/h"
+        },
+        "min_w": {
+          "$ref": "#/$defs/min_w"
+        },
+        "min_h": {
+          "$ref": "#/$defs/min_h"
+        },
+        "max_w": {
+          "$ref": "#/$defs/max_w"
+        },
+        "max_h": {
+          "$ref": "#/$defs/max_h"
+        },
+        "aspect_ratio": {
+          "$ref": "#/$defs/aspect_ratio"
+        }
+      },
+      "required": [
+        "display",
+        "columns"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

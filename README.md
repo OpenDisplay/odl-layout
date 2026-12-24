@@ -516,6 +516,29 @@ elements = await hass.async_add_executor_job(layout, payload, width, height, fon
 image = await generate_image(width=width, height=height, elements=elements, font_dirs=font_dirs)
 ```
 
+## Layout schema
+
+The properties of the planned [`box` container](LAYOUT.md) are defined in
+[`layout.yml`](src/odl_layout/schema/layout.yml). A JSON Schema (draft 2020-12) is generated from it. Both files ship
+in the package, so tools can read them offline. `layout()` does not accept `box` yet.
+
+```python
+from odl_layout.schema import definitions_yaml, json_schema, schema_version, validate_child, validate_container
+
+schema_version()  # "1.0", independent of the package version
+json_schema()  # the JSON Schema as a dict
+definitions_yaml()  # the text of layout.yml
+
+validate_container({"display": "grid", "columns": ["1fr", "1fr", "1fr"], "gap": 8})
+validate_child({"span": 2}, parent="grid")
+validate_container({"display": "flex", "grow": 1}, parent="flex")  # a box inside a box
+validate_child({"w": "50% - 8"}, parent="flex")  # raises LayoutError, naming the field
+```
+
+The validators take only layout properties, without fields such as `type`, `id` or `children`, and do not evaluate
+templates. In the JSON Schema, use `$defs/<mode>_container` for a top-level box, `$defs/<mode>_child` for an element
+in a box and `$defs/<mode>_container_in_<mode>` for a nested box, where a mode is `flex`, `grid` or `masonry`.
+
 ## Development
 
 ```bash
@@ -523,6 +546,7 @@ uv sync --all-extras
 uv run pytest
 uv run prek run --all-files                 # ruff, ruff-format, mypy
 uv run python scripts/generate_screenshots.py
+uv run python scripts/generate_schema.py    # after editing src/odl_layout/schema/layout.yml
 ```
 
 Screenshots are rendered from the YAML examples in this README and from

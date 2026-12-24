@@ -21,7 +21,7 @@ The [engine backlog](LAYOUT_BACKLOG.md) is outside the initial release.
       Include a diagnostic code and axis. Report available, required and excess
       pixels when measurable. Leave unknown measurements absent. Keep existing
       report types and legacy placement behavior compatible.
-- [ ] **Schema.** Define the [layout properties](#layout-properties) in YAML and generate
+- [x] **Schema.** Define the [layout properties](#layout-properties) in YAML and generate
       JSON Schema. Test valid and invalid examples and check for stale generated output.
 - [ ] **Geometry.** Implement the [public API](#public-geometry-api), binding and layout
       properties below. Resolve nested frames before drawing. Return positions and
@@ -71,7 +71,8 @@ and raw CSS private. The caller provides measured leaves. The binding does no da
 
 ## Layout properties
 
-Keep reusable property definitions in YAML under `schema/`. Define types, allowed values,
+Keep reusable property definitions in YAML in the package, in
+[`src/odl_layout/schema/layout.yml`](src/odl_layout/schema/layout.yml). Define types, allowed values,
 units, ranges, defaults, required fields, applicable modes and container or child roles.
 Use the same definitions for Python validation and generated JSON Schema for external
 tools. Version the layout schema independently of the Python package. Declare its
@@ -79,7 +80,7 @@ version once in YAML and carry it into the generated schema. Keep dashboard and
 editor policies in consumers.
 
 Ship both the YAML definitions and generated JSON Schema as package resources in
-the wheel. Document how consumers read them offline. In CI, regenerate
+the wheel. The [README](README.md#layout-schema) describes how consumers read them offline. In CI, regenerate
 the schema and reject stale output. Install the wheel in a clean environment outside
 the source checkout. Verify both resources are readable
 and match the source definitions and schema version.
