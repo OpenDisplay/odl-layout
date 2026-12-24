@@ -269,9 +269,7 @@ def _stack_depth() -> Iterator[_StackDepth]:
         _depth_in_use.levels = before
 
 
-def _compute(
-    placed: list[_Node], width: float, height: float, measure: MeasureLeaf
-) -> list[tuple[Edges, tuple[float, float]]]:
+def _compute(placed: list[_Node], width: float, height: float, measure: MeasureLeaf) -> list[Frame]:
     if not placed:
         return []
     indexes = {node.node_id: index for index, node in enumerate(placed)}
