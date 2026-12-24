@@ -1,0 +1,267 @@
+# Layout properties of the `box` container and its children.
+#
+# This file is the only place to define a property. Run `uv run python scripts/generate_schema.py`
+# after a change to update layout.schema.json, which Python validation and external tools read.
+#
+# version     Version of these definitions, independent of the package version. Raise the second
+#             number for additions and the first for changes that reject or reinterpret old layouts.
+# values      Kinds of value. Each has a JSON type and limits, a description for error messages and
+#             the unit of a number, if it has one.
+# properties  One entry per property:
+#   roles       `container` for the box that arranges, `child` for anything placed inside one.
+#   modes       Value of `display` it applies to: the box's own for a container, the parent's for a child.
+#   values      Accepted kinds of value, or `enum` for a fixed list of words.
+#   values_by_mode  Replaces `values` in the named modes.
+#   required    The property must be given wherever it applies.
+#   default     Value used when the property is left out. Without one, the description says what happens.
+#   fallback    Property whose value applies when this one is left out. A child falls back to its parent.
+
+version: "1.0"
+
+values:
+  pixels:
+    description: pixels as a number from 0 to 10000
+    unit: px
+    type: number
+    minimum: 0
+    maximum: 10000
+  percentage:
+    description: a percentage below 1000, written like "50%" or "0.5%"
+    unit: "%"
+    type: string
+    pattern: '^[0-9]{1,3}(?:\.[0-9]+)?%$'
+  auto:
+    description: '"auto"'
+    type: string
+    enum: [auto]
+  pixel_pair:
+    description: "[vertical, horizontal] pixels"
+    type: array
+    items: pixels
+    minItems: 2
+    maxItems: 2
+  pixel_sides:
+    description: "[top, right, bottom, left] pixels"
+    type: array
+    items: pixels
+    minItems: 4
+    maxItems: 4
+  count:
+    description: a whole number from 1 to 100
+    type: integer
+    minimum: 1
+    maximum: 100
+  fraction:
+    description: a share from 0.01 to below 1000, written like "1fr" or "0.5fr"
+    unit: fr
+    type: string
+    pattern: '^(?:[1-9][0-9]{0,2}(?:\.[0-9]+)?|0\.(?:0[1-9]|[1-9])[0-9]*)fr$'
+  fraction_list:
+    description: a list of 1 to 100 shares such as "1fr"
+    type: array
+    items: fraction
+    minItems: 1
+    maxItems: 100
+  weight:
+    description: a number from 0 to 1000
+    type: number
+    minimum: 0
+    maximum: 1000
+  ratio:
+    description: width divided by height as a number from 0.01 to 100
+    type: number
+    minimum: 0.01
+    maximum: 100
+  boolean:
+    description: true or false
+    type: boolean
+
+properties:
+  display:
+    description: How the box arranges its children.
+    roles: [container]
+    modes: [flex, grid, masonry]
+    enum: [flex, grid, masonry]
+    required: true
+
+  # Flexbox
+  direction:
+    description: Whether children run from left to right or from top to bottom.
+    roles: [container]
+    modes: [flex]
+    enum: [row, column]
+    default: row
+  wrap:
+    description: Whether children that do not fit continue on a new line.
+    roles: [container]
+    modes: [flex]
+    values: [boolean]
+    default: false
+  justify:
+    description: Distribution of children along the direction.
+    roles: [container]
+    modes: [flex]
+    enum: [start, center, end, space-between]
+    default: start
+  align:
+    description: Alignment of children across the direction.
+    roles: [container]
+    modes: [flex]
+    enum: [start, center, end, stretch]
+    default: stretch
+
+  # Grid and Masonry
+  columns:
+    description: >-
+      Number of equal columns or, in a grid, a list with the share of each column. Columns divide the inner width of
+      the box after gaps and keep their share whatever their content, so `3` is the same as `[1fr, 1fr, 1fr]`. Content
+      that is too wide overflows. Shares that add up to less than `1fr` leave space unused.
+    roles: [container]
+    modes: [grid, masonry]
+    values: [count, fraction_list]
+    values_by_mode:
+      masonry: [count]
+    required: true
+  rows:
+    description: >-
+      Number of equal rows or a list with the share of each row. Rows divide the inner height of the box after gaps and
+      keep their share whatever their content, so `2` is the same as `[1fr, 1fr]`. Content that is too tall overflows.
+      Shares that add up to less than `1fr` leave space unused. If the height of the box follows its content, the row
+      that needs the most per share sets the size of all. Without `rows`, each row is as tall as its content and rows
+      split any height left over equally.
+    roles: [container]
+    modes: [grid]
+    values: [count, fraction_list]
+
+  # Spacing
+  gap:
+    description: Space between children on both axes.
+    roles: [container]
+    modes: [flex, grid, masonry]
+    values: [pixels]
+    default: 0
+  row_gap:
+    description: Vertical space between children. Without it, `gap` applies.
+    roles: [container]
+    modes: [flex, grid, masonry]
+    values: [pixels]
+    fallback: gap
+  column_gap:
+    description: Horizontal space between children. Without it, `gap` applies.
+    roles: [container]
+    modes: [flex, grid, masonry]
+    values: [pixels]
+    fallback: gap
+  padding:
+    description: Space between the edges of the box and its children, on all sides or per side.
+    roles: [container]
+    modes: [flex, grid, masonry]
+    values: [pixels, pixel_pair, pixel_sides]
+    default: 0
+
+  # Size
+  w:
+    description: >-
+      Width, including padding. A percentage refers to the inner width of the parent box in flex, to the cells the child
+      covers in grid, to its column in masonry, and to the width passed to `resolve_layout()` for a top-level box. With
+      `auto`, the width follows the content in a flex row, fills a flex column when aligned with `stretch` and follows
+      the content otherwise, fills the cells in grid and the column in masonry. A top-level box fills the width passed
+      to `resolve_layout()`. A box is never narrower than its padding.
+    roles: [container, child]
+    modes: [flex, grid, masonry]
+    values: [pixels, percentage, auto]
+    default: auto
+  h:
+    description: >-
+      Height, including padding. A percentage refers to the inner height of the parent box in flex and masonry, to the
+      cells the child covers in grid, and to the height passed to `resolve_layout()` for a top-level box. In flex and
+      masonry it acts as `auto` if the height of the parent follows its content. With `auto`, the height follows the
+      content in a flex column and in masonry, fills the line of a flex row when aligned with `stretch` and follows the
+      content otherwise, and fills the cells in grid. A top-level box fills the height passed to `resolve_layout()`. A
+      box is never shorter than its padding.
+    roles: [container, child]
+    modes: [flex, grid, masonry]
+    values: [pixels, percentage, auto]
+    default: auto
+  min_w:
+    description: >-
+      Smallest width, including padding. It wins over `max_w`. A percentage refers to the inner width of the parent box
+      in flex, to the cells the child covers in grid, to its column in masonry, and to the width passed to
+      `resolve_layout()` for a top-level box. With `auto`, a child of a flex row does not shrink below its smallest
+      content width, or below `w` if that is less. Everywhere else, `auto` sets no limit.
+    roles: [container, child]
+    modes: [flex, grid, masonry]
+    values: [pixels, percentage, auto]
+    default: auto
+  min_h:
+    description: >-
+      Smallest height, including padding. It wins over `max_h`. A percentage refers to the inner height of the parent
+      box in flex and masonry, to the cells the child covers in grid, and to the height passed to `resolve_layout()` for
+      a top-level box. In flex and masonry it acts as `auto` if the height of the parent follows its content. With
+      `auto`, a child of a flex column does not shrink below its smallest content height, or below `h` if that is less.
+      Everywhere else, `auto` sets no limit.
+    roles: [container, child]
+    modes: [flex, grid, masonry]
+    values: [pixels, percentage, auto]
+    default: auto
+  max_w:
+    description: >-
+      Largest width, including padding. A percentage refers to the inner width of the parent box in flex, to the cells
+      the child covers in grid, to its column in masonry, and to the width passed to `resolve_layout()` for a top-level
+      box. `auto` sets no limit.
+    roles: [container, child]
+    modes: [flex, grid, masonry]
+    values: [pixels, percentage, auto]
+    default: auto
+  max_h:
+    description: >-
+      Largest height, including padding. A percentage refers to the inner height of the parent box in flex and masonry,
+      to the cells the child covers in grid, and to the height passed to `resolve_layout()` for a top-level box. In flex
+      and masonry it acts as `auto` if the height of the parent follows its content. `auto` sets no limit.
+    roles: [container, child]
+    modes: [flex, grid, masonry]
+    values: [pixels, percentage, auto]
+    default: auto
+  aspect_ratio:
+    description: >-
+      Width divided by height, both including padding. It takes precedence over filling the available space. When only
+      `w` or `h` is set, the other one follows from the ratio. When both are automatic, the side that would fill is used
+      and the other one follows, for example the column width in masonry or the stretched side in flex. The width is used
+      if both sides would fill, as in grid and for a top-level box, or if neither would. In flex, `grow` and `shrink`
+      then change only the size along the direction. The ratio has no effect when `w` and `h` are both set. Without it,
+      the two are independent.
+    roles: [container, child]
+    modes: [flex, grid, masonry]
+    values: [ratio]
+
+  # Placement in the parent
+  grow:
+    description: Share of the free space along the parent's direction that this child takes.
+    roles: [child]
+    modes: [flex]
+    values: [weight]
+    default: 0
+  shrink:
+    description: How strongly this child gives up space along the parent's direction when children do not fit.
+    roles: [child]
+    modes: [flex]
+    values: [weight]
+    default: 1
+  align_self:
+    description: Alignment of this child across the parent's direction. Without it, the parent's `align` applies.
+    roles: [child]
+    modes: [flex]
+    enum: [start, center, end, stretch]
+    fallback: align
+  span:
+    description: Number of columns this child covers, limited to the number of columns in the grid.
+    roles: [child]
+    modes: [grid]
+    values: [count]
+    default: 1
+  row_span:
+    description: Number of rows this child covers.
+    roles: [child]
+    modes: [grid]
+    values: [count]
+    default: 1

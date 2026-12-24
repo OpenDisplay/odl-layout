@@ -19,6 +19,7 @@ from odl_renderer.coordinates import coerce_number
 from .adapters import Leaves
 from .errors import LayoutError
 from .report import Overflow
+from .text import TextMeasurer
 from .units import Box, Scale, coerce_bool, is_auto, resolve_length, resolve_sides
 
 _LOGGER = logging.getLogger(__name__)
@@ -48,7 +49,7 @@ class Engine:
             raise LayoutError(f"Invalid canvas size: {width}x{height}")
         self.canvas = Box(0, 0, width, height)
         self.scale = Scale.for_canvas(width, height, diagonal_in)
-        self.leaves = Leaves(self.canvas, self.scale, FontManager(font_dirs))
+        self.leaves = Leaves(self.canvas, self.scale, FontManager(font_dirs), TextMeasurer(font_dirs))
         self.boxes: dict[str, Box] = {}
         self.overflows: list[Overflow] = []
         self.dropped: list[str] = []

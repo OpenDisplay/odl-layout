@@ -497,8 +497,63 @@ A few element fields behave differently inside a container:
 | `line`    | `vertical`  | `true` draws a vertical divider, e.g. between items in a row       |
 | `polygon` | `points`    | Relative to the box; `"%"` values refer to the box size            |
 
-Text with `parse_colors` is measured but not wrapped. `diagram`, `debug_grid` and `rectangle_pattern` only work at
-the top level of the payload.
+Text with `parse_colors` is measured but not wrapped, unless it has `exact_layout`. `diagram`, `debug_grid` and
+`rectangle_pattern` only work at the top level of the payload.
+
+### Exact text
+
+Set `exact_layout: true` on a `text` or `multiline` child to measure it exactly as the renderer draws it. Line breaks
+in `value` are kept, color markup wraps like other text, and the box includes the stroke. The emitted element carries
+`exact_layout`, so the renderer lays out the same lines. A `text` also carries its `max_width` and its `max_lines`
+(from `clamp`, or from `max_lines` without a `clamp`), which do not apply to `multiline`. An empty, invalid, zero or
+negative number of lines means no limit.
+
+This needs an odl-renderer whose `measure_text()` has the `exact_layout` option, which 0.5.19 does not have yet. With an
+older one, `layout()` raises a `LayoutError` that says so. Text without the option is laid out as before.
+
+## Measuring and fitting text
+
+`TextMeasurer` measures single `text` and `multiline` elements, always with `exact_layout`. `fit()` searches
+for the largest font size that fits a space:
+
+```python
+from odl_layout import TextMeasurer
+
+element = {"type": "text", "value": "Living room", "x": 10, "y": 10, "size": 40, "font": "ppb.ttf"}
+fit = TextMeasurer(font_dirs).fit(element, width=120, height=50, min_size=14)
+
+fit.element  # draw this: a copy with the chosen size, max_width and exact_layout
+for overflow in fit.overflows:
+    print(overflow.axis, overflow.available, overflow.required, overflow.excess)  # e.g. height 50 62 12
+```
+
+| `TextFit`   | Notes                                                                                          |
+|-------------|------------------------------------------------------------------------------------------------|
+| `element`   | Copy of the element that draws exactly what was measured; position and anchor are kept         |
+| `size`      | Chosen font size                                                                               |
+| `metrics`   | The renderer's `TextMetrics`: `width`, `height`, `lines`, `ascent`, `descent` and `baseline`   |
+| `fits`      | Whether the drawn text stays inside the space                                                  |
+| `overflows` | One entry per axis (`"width"`, `"height"`) on which it does not, in pixels                     |
+| `shortened` | Whether `max_lines` or `truncate` had to cut the text                                          |
+
+- The search assumes that text takes no less room at a larger size. That held for every font tried, but
+  nothing guarantees it. With another font the result can be smaller than possible.
+- Text is made smaller first, down to `min_size`, and only then cut by `max_lines` or `truncate`.
+- Leave out `min_size` to measure at the element's own `size`. A `size` below `min_size` is kept.
+- Leave out `width` or `height` for no limit on that axis. The own `max_width` of a `text` also applies.
+- `max_width`, `max_lines` and `truncate` only apply to `text`. The renderer ignores them on `multiline`, which never
+  wraps.
+- `size`, `max_width` and the limits are pixels. Size tokens and percentages only work in containers.
+- Errors in the element raise `LayoutError`. A font that cannot be loaded, or not at that size, raises
+  `ValueError`.
+
+`measure(leaf, constraints)` returns a `MeasuredSize` without changing the font size. `Constraints` holds the known
+`width` and `height`, if any, and the available space per axis: pixels, `ContentSize.MIN_CONTENT` (for text, the
+longest word) or `ContentSize.MAX_CONTENT` (no wrapping, the default).
+
+Measurements are kept in a cache of 8 MiB that all measurers and `layout()` share. Pass
+`cache=TextCache(max_bytes)` for a separate one. A measurer is cheap and can be used from several threads. Create one
+per render, so that it notices fonts added to a directory. A replaced font file is noticed by itself.
 
 ## Mixing with plain ODL
 
@@ -522,6 +577,42 @@ elements = await hass.async_add_executor_job(layout, payload, width, height, fon
 image = await generate_image(width=width, height=height, elements=elements, font_dirs=font_dirs)
 ```
 
+## Layout schema
+
+The properties of the planned [`box` container](LAYOUT.md) are defined in
+[`layout.yml`](src/odl_layout/schema/layout.yml). A JSON Schema (draft 2020-12) is generated from it. Both files ship
+in the package, so tools can read them offline. `layout()` does not accept `box` yet.
+
+```python
+from odl_layout.schema import definitions_yaml, json_schema, schema_version, validate_child, validate_container
+
+schema_version()  # "1.0", independent of the package version
+json_schema()  # the JSON Schema as a dict
+definitions_yaml()  # the text of layout.yml
+
+validate_container({"display": "grid", "columns": ["1fr", "1fr", "1fr"], "gap": 8})
+validate_child({"span": 2}, parent="grid")
+validate_container({"display": "flex", "grow": 1}, parent="flex")  # a box inside a box
+validate_child({"w": "50% - 8"}, parent="flex")  # raises LayoutError, naming the field
+```
+
+The validators take only layout properties, without fields such as `type`, `id` or `children`, and do not evaluate
+templates. The JSON Schema is read once, when `odl_layout.schema` is imported, so validating does no file access. Import
+the module outside an event loop. `definitions_yaml()` reads its file on each call.
+
+In the JSON Schema, `x-version` holds the version and `x-kind` tells the entries of `$defs` apart:
+
+| `x-kind`   | Entry                          | Annotations                                                            |
+|------------|--------------------------------|------------------------------------------------------------------------|
+| `value`    | A kind of value, e.g. `pixels` | `x-unit`: `px`, `%` or `fr`                                            |
+| `property` | A property, e.g. `row_gap`     | `x-roles`: `container`, `child`; `x-modes`: `display` of the box, or of the parent for a child; `x-fallback`: property that applies when this one is left out, for a child the parent's |
+| `node`     | All properties of one node     | `x-display`: its own mode; `x-parent`: mode of the box it is in        |
+
+Use the node `<mode>_container` for a top-level box, `<mode>_child` for an element in a box and
+`<mode>_container_in_<mode>` for a nested box, where a mode is `flex`, `grid` or `masonry`. Nodes have
+`additionalProperties: false`. To add fields of your own, copy a node's `properties` and `required` into your schema,
+because combining it through `allOf` rejects them. Strict validators may need the `x-` annotations declared.
+
 ## Development
 
 ```bash
@@ -529,6 +620,7 @@ uv sync --all-extras
 uv run pytest
 uv run prek run --all-files                 # ruff, ruff-format, mypy
 uv run python scripts/generate_screenshots.py
+uv run python scripts/generate_schema.py    # after editing src/odl_layout/schema/layout.yml
 ```
 
 Screenshots are rendered from the YAML examples in this README and from

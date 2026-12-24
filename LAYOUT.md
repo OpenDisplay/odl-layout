@@ -9,19 +9,21 @@ The [engine backlog](LAYOUT_BACKLOG.md) is outside the initial release.
 
 - [ ] **Packaging.** Build the binding into this package and prove its wheels load on
       amd64 and aarch64. Verify that existing layouts keep their output.
-- [ ] **Measurement.** Use the shared `odl_renderer.measure_text()` API at the available
+- [x] **Measurement.** Use the shared `odl_renderer.measure_text()` API at the available
       width. Let the renderer handle wrapping, explicit breaks, spacing, baselines,
       line limits, truncation and existing color markup consistently with drawing.
       Opt into the new behavior for automatic layouts. Fit text using those metrics
       and report failure to fit at the readable minimum. Bound
       the text cache by bytes. Include the text, constraints, font identity, size and
       shaping settings in cache keys. Invalidate changed fonts. Test changing digits
-      and long labels. Keep legacy rendering unchanged.
+      and long labels. Keep legacy rendering unchanged. See
+      [Measuring and fitting text](README.md#measuring-and-fitting-text). It needs the
+      `exact_layout` option, which no released `odl-renderer` has yet.
 - [ ] **Warnings.** Expose overflowing frames and known text overflow by stable node id.
       Include a diagnostic code and axis. Report available, required and excess
       pixels when measurable. Leave unknown measurements absent. Keep existing
       report types and legacy placement behavior compatible.
-- [ ] **Schema.** Define the [layout properties](#layout-properties) in YAML and generate
+- [x] **Schema.** Define the [layout properties](#layout-properties) in YAML and generate
       JSON Schema. Test valid and invalid examples and check for stale generated output.
 - [ ] **Geometry.** Implement the [public API](#public-geometry-api), binding and layout
       properties below. Resolve nested frames before drawing. Return positions and
@@ -55,7 +57,9 @@ For each axis, supply the known size in pixels if determined and the available
 space as a pixel limit, min-content or max-content. Distinguish zero from unknown.
 Return finite, nonnegative width and height in pixels, allowing fractional values.
 Use only prepared data. Keep work bounded and exclude network, provider and Home Assistant
-calls. The engine may repeat measurement under different constraints.
+calls. The engine may repeat measurement under different constraints. The types are
+defined in [`measure.py`](src/odl_layout/measure.py), and `TextMeasurer.measure()`
+implements the callback for text.
 
 Keep the signatures and results of `layout()` and `layout_report()` compatible. Share
 geometry computation where applicable. Test that equivalent trees produce matching
@@ -71,7 +75,8 @@ and raw CSS private. The caller provides measured leaves. The binding does no da
 
 ## Layout properties
 
-Keep reusable property definitions in YAML under `schema/`. Define types, allowed values,
+Keep reusable property definitions in YAML in the package, in
+[`src/odl_layout/schema/layout.yml`](src/odl_layout/schema/layout.yml). Define types, allowed values,
 units, ranges, defaults, required fields, applicable modes and container or child roles.
 Use the same definitions for Python validation and generated JSON Schema for external
 tools. Version the layout schema independently of the Python package. Declare its
@@ -79,7 +84,7 @@ version once in YAML and carry it into the generated schema. Keep dashboard and
 editor policies in consumers.
 
 Ship both the YAML definitions and generated JSON Schema as package resources in
-the wheel. Document how consumers read them offline. In CI, regenerate
+the wheel. The [README](README.md#layout-schema) describes how consumers read them offline. In CI, regenerate
 the schema and reject stale output. Install the wheel in a clean environment outside
 the source checkout. Verify both resources are readable
 and match the source definitions and schema version.
@@ -101,6 +106,19 @@ Support fixed, percentage and automatic sizes, minimum and maximum constraints, 
 ratio, padding and gaps. Default gaps to zero. A row or column gap overrides the shared
 gap on that axis. Reject unsupported properties and arithmetic in dimensions with a
 field-specific error. Do not evaluate templates.
+
+Size every fractional track as `minmax(0, Nfr)`, so it keeps its share whatever its content
+and wide content overflows and is reported. A count is the same as that many `1fr` tracks.
+Sizes include padding. Resolve percentages against the inner size of the parent in Flexbox, the
+grid area in Grid, and the column width and inner height of the parent in Masonry. For a
+top-level `box`, use the width and height passed to `resolve_layout()`, which an automatic
+size also fills. Limit a `span` wider than the Grid to its number of columns.
+
+An aspect ratio takes precedence over filling. When one size is set, derive the other. When both are
+automatic, use the side that would fill, or the width if both or neither would. A top-level `box`
+with `aspect_ratio: 2` in 400 × 400 px is therefore 400 × 200 px. In Flexbox, Taffy 0.17.0 stretches
+a child with one set size regardless of its ratio, so do not stretch such a child. The descriptions
+in `layout.yml` state each rule in full.
 
 For three equal columns in 400 px with two 8 px gaps, each column gets 128 px.
 The following fragment describes the layout options on a `box`.

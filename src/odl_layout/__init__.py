@@ -9,12 +9,31 @@ from typing import Any
 
 from .engine import CONTAINERS, Engine
 from .errors import LayoutError
+from .measure import Constraints, ContentSize, MeasuredSize, MeasureLeaf
 from .report import LayoutReport, Overflow
+from .text import TextCache, TextFit, TextMeasurer, TextOverflow
 from .units import Box, Scale
 
 __version__ = "0.1.2"
 
-__all__ = ["CONTAINERS", "Box", "LayoutError", "LayoutReport", "Overflow", "Scale", "layout", "layout_report"]
+__all__ = [
+    "CONTAINERS",
+    "Box",
+    "Constraints",
+    "ContentSize",
+    "LayoutError",
+    "LayoutReport",
+    "MeasureLeaf",
+    "MeasuredSize",
+    "Overflow",
+    "Scale",
+    "TextCache",
+    "TextFit",
+    "TextMeasurer",
+    "TextOverflow",
+    "layout",
+    "layout_report",
+]
 
 
 def layout(
