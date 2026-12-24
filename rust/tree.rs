@@ -3,9 +3,9 @@
 use taffy::prelude::*;
 use taffy::{
     Cache, CacheTree, Layout, LayoutFlexboxContainer, LayoutGridContainer, LayoutInput,
-    LayoutOutput, LayoutPartialTree, MaybeResolve, RequestedAxis, RunMode, SizingMode,
-    TraversePartialTree, compute_cached_layout, compute_flexbox_layout, compute_grid_lanes_layout,
-    compute_grid_layout, compute_leaf_layout,
+    LayoutOutput, LayoutPartialTree, MaybeMath, MaybeResolve, RequestedAxis, ResolveOrZero,
+    RunMode, SizingMode, TraversePartialTree, compute_cached_layout, compute_flexbox_layout,
+    compute_grid_lanes_layout, compute_grid_layout, compute_leaf_layout,
 };
 
 /// Size of the content of a leaf, without its padding.
@@ -17,8 +17,11 @@ struct Node {
     children: Vec<NodeId>,
     /// Children with a height, or a limit of it, that is a share of the height of this node.
     children_with_share: Vec<NodeId>,
-    /// Whether its parent is a flex box that does not stretch it.
-    is_unstretched: bool,
+    /// Children of a flex box with an aspect ratio.
+    children_with_ratio: Vec<NodeId>,
+    aspect_ratio: Option<f32>,
+    /// Direction of its parent, if that is a flex box.
+    direction: Option<FlexDirection>,
     cache: Cache,
     layout: Layout,
 }
@@ -69,6 +72,31 @@ fn set_heights(style: &mut Style, heights: Heights) {
     ) = (heights.0, heights.1, heights.2);
 }
 
+/// Apply each limit to the other side too, except those of a side that keeps the size it is set to.
+fn transferred(
+    limit: Size<Option<f32>>,
+    ratio: f32,
+    stricter: fn(f32, f32) -> f32,
+    keeps: Size<bool>,
+) -> Size<LengthPercentageAuto> {
+    let both = |own: Option<f32>, other: Option<f32>| match (own, other) {
+        (Some(own), Some(other)) => Some(stricter(own, other)),
+        _ => own.or(other),
+    };
+    let from_height = limit
+        .height
+        .filter(|_| !keeps.height)
+        .map(|height| height * ratio);
+    let from_width = limit
+        .width
+        .filter(|_| !keeps.width)
+        .map(|width| width / ratio);
+    Size {
+        width: both(limit.width, from_height).map_or(auto(), length),
+        height: both(limit.height, from_width).map_or(auto(), length),
+    }
+}
+
 /// Nodes by index, with the root first.
 pub struct Tree<'a> {
     nodes: Vec<Node>,
@@ -94,15 +122,19 @@ impl<'a> Tree<'a> {
     pub fn add(&mut self, style: Style, parent: Option<usize>) {
         let id = NodeId::from(self.nodes.len());
         let has_share = heights(&style).uses_share();
-        let is_unstretched = parent.is_some_and(|parent| {
-            self.nodes[parent].style.display == Display::Flex
-                && style.align_self != Some(AlignSelf::STRETCH)
-        });
+        let direction = parent
+            .map(|parent| &self.nodes[parent].style)
+            .filter(|parent| parent.display == Display::Flex)
+            .map(|parent| parent.flex_direction);
+        let aspect_ratio = style.aspect_ratio;
+        let has_ratio = direction.is_some() && aspect_ratio.is_some();
         self.nodes.push(Node {
             style,
             children: Vec::new(),
             children_with_share: Vec::new(),
-            is_unstretched,
+            children_with_ratio: Vec::new(),
+            aspect_ratio,
+            direction,
             cache: Cache::new(),
             layout: Layout::new(),
         });
@@ -110,6 +142,9 @@ impl<'a> Tree<'a> {
             self.nodes[parent].children.push(id);
             if has_share {
                 self.nodes[parent].children_with_share.push(id);
+            }
+            if has_ratio {
+                self.nodes[parent].children_with_ratio.push(id);
             }
         }
     }
@@ -206,6 +241,7 @@ impl<'a> Tree<'a> {
             input.known_dimensions_are_definite.height = true;
         }
 
+        let styles = self.adjust_children_with_ratio(id, &input);
         let output = match display {
             Display::Grid => compute_grid_layout(self, id, input),
             Display::GridLanes => compute_grid_lanes_layout(self, id, input),
@@ -214,6 +250,9 @@ impl<'a> Tree<'a> {
 
         let style = &mut self.node_mut(id).style;
         (style.min_size, style.max_size) = limits;
+        for (child, style) in styles {
+            self.node_mut(child).style = style;
+        }
         for (child, heights) in shares {
             set_heights(&mut self.node_mut(child).style, heights);
         }
@@ -237,6 +276,70 @@ impl<'a> Tree<'a> {
         children.into_iter().map(remove).collect()
     }
 
+    /// Prepare the flex children with an aspect ratio for Taffy, and return their styles as they were.
+    ///
+    /// Taffy lets `grow` and `shrink` pass a limit that comes from the other side. It also derives the size
+    /// across from the one that is set along the direction, before that one grows or shrinks.
+    /// `derived_size` does so afterwards.
+    fn adjust_children_with_ratio(
+        &mut self,
+        id: NodeId,
+        input: &LayoutInput,
+    ) -> Vec<(NodeId, Style)> {
+        let children = self.node(id).children_with_ratio.clone();
+        if children.is_empty() {
+            return Vec::new();
+        }
+        let space = self.inner_size(id, input);
+        let is_row = self.node(id).style.flex_direction == FlexDirection::Row;
+        let adjust = |child| {
+            let style = &mut self.node_mut(child).style;
+            let unchanged = style.clone();
+            let Some(ratio) = style.aspect_ratio else {
+                return (child, unchanged);
+            };
+            let size = style.size.maybe_resolve(space, |_, _| 0.0);
+            let is_set = size.map(|size| size.is_some());
+            style.size = size.map(|size| size.map_or(auto(), length));
+            // `grow` and `shrink` do not change a size across that is set, so it needs no limits along.
+            let keeps = Size {
+                width: !is_row && is_set.width,
+                height: is_row && is_set.height,
+            };
+            let smallest = style.min_size.maybe_resolve(space, |_, _| 0.0);
+            let largest = style.max_size.maybe_resolve(space, |_, _| 0.0);
+            style.min_size = transferred(smallest, ratio, f32::max, keeps);
+            style.max_size = transferred(largest, ratio, f32::min, keeps);
+            style.aspect_ratio = style.aspect_ratio.filter(|_| {
+                if is_row {
+                    !is_set.width
+                } else {
+                    !is_set.height
+                }
+            });
+            (child, unchanged)
+        };
+        children.into_iter().map(adjust).collect()
+    }
+
+    /// Return the size inside the padding of a box, as far as it is known before its children.
+    fn inner_size(&self, id: NodeId, input: &LayoutInput) -> Size<Option<f32>> {
+        let style = &self.node(id).style;
+        let mut size = input.known_dimensions;
+        if input.sizing_mode == SizingMode::InherentSize {
+            let calc = |_, _| 0.0;
+            let set = style.size.maybe_resolve(input.parent_size, calc);
+            let set = set.maybe_apply_aspect_ratio(style.aspect_ratio);
+            let smallest = style.min_size.maybe_resolve(input.parent_size, calc);
+            let largest = style.max_size.maybe_resolve(input.parent_size, calc);
+            size = size.or(set.maybe_clamp(smallest, largest));
+        }
+        let padding = style
+            .padding
+            .resolve_or_zero(input.parent_size.width, |_, _| 0.0);
+        size.maybe_sub(padding.sum_axes()).maybe_max(Size::ZERO)
+    }
+
     /// Return the width of a box whose width follows its content, limited to the available space.
     ///
     /// Taffy would make it as wide as its content without wrapping, even if that does not fit.
@@ -255,30 +358,36 @@ impl<'a> Tree<'a> {
         Some(self.content_width(id, input))
     }
 
-    /// Return the size of a child whose width follows its content and whose height follows its width.
+    /// Return the size of a flex child whose aspect ratio Taffy would not keep.
     ///
-    /// Taffy derives a height from the aspect ratio only if the width is set or stretched.
+    /// Taffy asks with the final size along the direction. The other one follows from it unless it is set.
+    /// Before that, a child without a size to stretch to is as wide as its content.
     fn derived_size(&mut self, id: NodeId, input: &LayoutInput) -> Option<Size<f32>> {
         let node = self.node(id);
-        let only_width =
-            input.run_mode == RunMode::ComputeSize && input.axis == RequestedAxis::Horizontal;
-        if !node.is_unstretched
-            || !node.style.size.width.is_auto()
-            || !node.style.size.height.is_auto()
-            || input.known_dimensions.height.is_some()
-            || only_width
-        {
-            return None;
-        }
-        let ratio = node.style.aspect_ratio?;
-        let width = match input.known_dimensions.width {
-            Some(width) => width,
-            None => self.content_width(id, input),
-        };
-        Some(Size {
+        let (ratio, direction) = (node.aspect_ratio?, node.direction?);
+        let is_auto = node.style.size.map(|size| size.is_auto());
+        let known = input.known_dimensions;
+        let is_row = direction == FlexDirection::Row;
+        let from_width = |width: f32| Size {
             width,
             height: width / ratio,
-        })
+        };
+        if is_row && known.width.is_some() {
+            return known.width.filter(|_| is_auto.height).map(from_width);
+        }
+        if !is_row && known.height.is_some() {
+            let from_height = |height: f32| Size {
+                width: height * ratio,
+                height,
+            };
+            return known.height.filter(|_| is_auto.width).map(from_height);
+        }
+        let only_width =
+            input.run_mode == RunMode::ComputeSize && input.axis == RequestedAxis::Horizontal;
+        if known != Size::NONE || !is_auto.width || !is_auto.height || only_width {
+            return None;
+        }
+        Some(from_width(self.content_width(id, input)))
     }
 
     /// Return the width that the content takes in the available space, within the limits of the node.
@@ -376,6 +485,9 @@ impl LayoutPartialTree for Tree<'_> {
         compute_cached_layout(self, id, input, |tree, id, mut input| {
             if let Some(size) = tree.derived_size(id, &input) {
                 input.known_dimensions = size.map(Some);
+                // The width of a flex child does not depend on its height, so a share of that is known.
+                input.known_dimensions_are_definite.height |=
+                    tree.node(id).direction == Some(FlexDirection::Row);
             }
             if tree.child_count(id) == 0 {
                 tree.compute_leaf(id, input)

@@ -361,9 +361,61 @@ def test_a_ratio_holds_in_every_parent(parent, kind, properties, height):
     assert frames(tree)["child"][2:] == (2 * height, height)
 
 
-def test_growing_changes_a_ratio_only_along_the_direction():
-    tree = flex("root", leaf("a", w=40, aspect_ratio=2, grow=1), leaf("b", w=100))
-    assert frames(tree)["a"] == (0, 0, 300, 20)
+def child_with_ratio(kind, **properties):
+    if kind == "leaf":
+        return leaf("a", 30, 10, aspect_ratio=2, **properties)
+    return {**columns_of(kind, leaf("content", 30, 10)), "id": "a", "aspect_ratio": 2, **properties}
+
+
+@pytest.mark.parametrize("kind", ["leaf", "flex"])
+@pytest.mark.parametrize("align", ["stretch", "center"])
+@pytest.mark.parametrize(
+    ("direction", "size", "properties", "expected"),
+    [
+        ("row", (400, 400), {"w": 900}, (400, 200)),
+        ("row", (400, 400), {"w": 40, "grow": 1}, (400, 200)),
+        ("row", (400, 100), {"grow": 1}, (400, 200)),
+        ("row", (400, 100), {"grow": 1, "max_h": 50}, (100, 50)),
+        ("row", (400, 400), {"grow": 1, "max_h": "10%"}, (80, 40)),
+        ("row", (400, 400), {"w": 100, "max_h": "10%"}, (80, 40)),
+        ("row", (400, 400), {"w": 900, "max_w": "100%"}, (400, 200)),
+        ("row", (400, 400), {"grow": 1, "min_h": 250}, (500, 250)),
+        ("column", (400, 100), {"h": 900}, (200, 100)),
+        ("column", (400, 100), {"h": 40, "grow": 1}, (200, 100)),
+        ("column", (400, 100), {"grow": 1, "max_w": 90}, (90, 45)),
+        ("column", (400, 100), {"h": 40, "max_w": "10%"}, (40, 20)),
+        # The size across is set and stays.
+        ("row", (400, 400), {"h": 40, "grow": 1}, (400, 40)),
+        ("row", (400, 400), {"h": 900}, (400, 900)),
+        ("column", (400, 100), {"w": 40, "grow": 1}, (40, 100)),
+        ("column", (400, 100), {"w": 900}, (900, 100)),
+    ],
+)
+def test_a_ratio_holds_after_growing_and_shrinking(kind, align, direction, size, properties, expected):
+    tree = flex("root", child_with_ratio(kind, **properties), direction=direction, align=align)
+    assert frames(tree, *size)["a"][2:] == expected
+
+
+@pytest.mark.parametrize("kind", ["leaf", "flex", "grid", "masonry"])
+@pytest.mark.parametrize(
+    ("direction", "size", "expected"),
+    [("row", (400, 400), (400, 200)), ("column", (400, 100), (200, 100))],
+)
+def test_a_stretched_ratio_follows_the_size_it_shrinks_to(kind, direction, size, expected):
+    child = child_with_ratio(kind, **({} if kind in ("leaf", "flex") else {"columns": 1}))
+    result = resolve(flex("root", child, direction=direction), *size)
+    assert (result.boxes["a"].w, result.boxes["a"].h) == expected
+    assert not result.overflows
+
+
+@pytest.mark.parametrize("kind", ["leaf", "flex"])
+@pytest.mark.parametrize("align", ["stretch", "start"])
+@pytest.mark.parametrize("direction", ["row", "column"])
+@pytest.mark.parametrize("outer", ["row", "column"])
+def test_a_box_that_follows_its_content_fits_a_ratio(kind, align, direction, outer):
+    box = flex("box", child_with_ratio(kind), direction=direction, align=align)
+    boxes = frames(flex("root", box, direction=outer, align="start"))
+    assert boxes["box"] == boxes["a"] == (0, 0, 30, 15)
 
 
 # -- measuring --------------------------------------------------------------

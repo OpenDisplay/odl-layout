@@ -120,11 +120,11 @@ size also fills. Limit a `span` wider than the Grid to its number of columns.
 
 An aspect ratio takes precedence over filling. When one size is set, derive the other. When both are
 automatic, use the side that would fill, or the width if both or neither would. A top-level `box`
-with `aspect_ratio: 2` in 400 × 400 px is therefore 400 × 200 px. In Flexbox, Taffy 0.17.0 stretches
-a child with one set size regardless of its ratio, so do not stretch such a child. It also cannot
-stretch one in a box that wraps, because the height of the lines is not known beforehand. The width
-is used there. A limit in pixels on one side also limits the other. The descriptions
-in `layout.yml` state each rule in full.
+with `aspect_ratio: 2` in 400 × 400 px is therefore 400 × 200 px. In Flexbox, `grow` and `shrink` set
+the size along the direction, and the other one follows unless it is set. So the same child in a row
+of that size starts at 800 × 400 px and shrinks to 400 × 200 px. A box that wraps cannot stretch such
+a child, because the height of the lines is not known beforehand. The width is used there. A limit on
+one side also limits the other. The descriptions in `layout.yml` state each rule in full.
 
 For three equal columns in 400 px with two 8 px gaps, each column gets 128 px.
 The following fragment describes the layout options on a `box`.

@@ -600,8 +600,9 @@ result.boxes["history"]  # Box(x=8, y=32, w=184, h=80)
   `grow`, and `resolve_layout()` ignores its other fields.
 - Columns and rows keep their share whatever they hold, so a wide child overflows its column.
 - In `masonry`, the next child goes into the next of several equally short columns, starting again at the left.
-- `aspect_ratio` takes precedence over filling the available space. A limit in pixels on one side then also limits the
-  other. One in percent may limit only its own side.
+- `aspect_ratio` takes precedence over filling the available space, also after `grow` and `shrink`. A limit on one side
+  then also limits the other: a ratio of 2 with `w: 100` and `max_h: 20` gives 40 × 20 px. Outside flex, a limit in
+  percent may limit only its own side.
 - Sizes are pixels or percentages. Size tokens such as `md` belong to `layout()`.
 - The tree is never changed, and templates in it are not evaluated.
 - An invalid tree raises `LayoutError`, naming the node and field.

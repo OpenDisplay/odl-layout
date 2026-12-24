@@ -228,8 +228,9 @@ properties:
       `w` or `h` is set, the other one follows from the ratio. When both are automatic, the side that would fill is used
       and the other one follows, for example the column width in masonry or the stretched side in flex. The width is used
       if both sides would fill, as in grid and for a top-level box, or if neither would. In flex, `grow` and `shrink`
-      then change only the size along the direction. The ratio has no effect when `w` and `h` are both set. A limit in
-      pixels on one side also limits the other, even if that one is set. A limit in percent may limit only its own side.
+      change the size along the direction, and the other one follows from it unless it is set. The ratio has no effect
+      when `w` and `h` are both set. A limit on one side also limits the other, so a ratio of 2 with `w: 100` and
+      `max_h: 20` gives 40 by 20 pixels. Outside flex, a limit in percent may limit only its own side.
     roles: [container, child]
     modes: [flex, grid, masonry]
     values: [ratio]

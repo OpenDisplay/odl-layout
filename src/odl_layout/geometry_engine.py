@@ -182,8 +182,8 @@ def styled_node(
         size = _filled(size, ratio)
     elif parent_properties["display"] == "flex":
         align_self = align_self or parent_properties.get("align", _DEFAULTS["align"])
-        if ratio is not None and align_self == "stretch" and not _stretch_keeps_ratio(size, parent_properties):
-            align_self = "start"
+        if ratio is not None and align_self == "stretch" and parent_properties.get("wrap", _DEFAULTS["wrap"]):
+            align_self = "start"  # the space to stretch into is not known before the lines are
     elif parent_properties["display"] == "grid":
         column_span = min(column_span, _number_of_tracks(parent_properties["columns"]))
 
@@ -192,9 +192,9 @@ def styled_node(
     percentage_may_be_auto = parent_properties is not None and parent_properties["display"] != "grid"
     if None not in size and not (size[1] and size[1].is_share and percentage_may_be_auto):
         ratio = None
-    if ratio is not None:
-        min_size = _transferred(min_size, ratio, max, in_column=in_column)
-        max_size = _transferred(max_size, ratio, min, in_column=in_column)
+    if ratio is not None and flex_parent is None:
+        min_size = _transferred(min_size, ratio, max)
+        max_size = _transferred(max_size, ratio, min)
     return StyledNode(
         parent=parent,
         is_measured=is_measured,
@@ -239,38 +239,25 @@ def _filled(size: Size, ratio: float | None) -> Size:
     return (Length(1, True), None) if width is None and height is None else size
 
 
-def _stretch_keeps_ratio(size: Size, parent: Mapping[str, Any]) -> bool:
-    """Whether a child with an aspect ratio can be stretched across a flex box.
-
-    Taffy derives the size along the direction from the stretched one only if it is automatic and the
-    space to stretch into is known beforehand, which it is not for the lines of a box that wraps.
-    """
-    along = size[1] if parent.get("direction") == "column" else size[0]
-    return along is None and not parent.get("wrap", _DEFAULTS["wrap"])
-
-
-def _transferred(
-    limits: Size, ratio: float, stricter: Callable[[float, float], float], *, in_column: bool | None
-) -> Size:
+def _transferred(limits: Size, ratio: float, stricter: Callable[[float, float], float]) -> Size:
     """Apply each limit to the other side too, so that a limited size keeps its aspect ratio.
 
-    Taffy does this only if one side has a limit. In a flex box it also lets ``grow`` and ``shrink`` pass the
-    limits that come from the other side, so those are left to Taffy. A percentage cannot be combined here.
+    Taffy does this only if one side has a limit. For the children of a flex box, ``rust/tree.rs`` does it, also
+    with percentages. Those cannot be combined here.
 
     Args:
         limits: Smallest or largest size.
         ratio: Width divided by height.
         stricter: ``max`` for the smallest size and ``min`` for the largest.
-        in_column: Direction of a flex parent, or ``None`` for another parent.
     """
     width, height = limits
     if any(limit is not None and limit.is_share for limit in limits):
         return limits
     from_width = None if width is None else width.value / ratio
     from_height = None if height is None else height.value * ratio
-    if in_column is not True and from_width is not None:
+    if from_width is not None:
         height = Length(from_width if height is None else stricter(from_width, height.value), False)
-    if in_column is not False and from_height is not None:
+    if from_height is not None:
         width = Length(from_height if width is None else stricter(from_height, width.value), False)
     return width, height
 
