@@ -19,13 +19,16 @@ The [engine backlog](LAYOUT_BACKLOG.md) is outside the initial release.
       and long labels. Keep legacy rendering unchanged. See
       [Measuring and fitting text](README.md#measuring-and-fitting-text). It needs the
       `exact_layout` option, which no released `odl-renderer` has yet.
-- [ ] **Warnings.** Expose overflowing frames and known text overflow by stable node id.
+- [ ] **Warnings.** `resolve_layout()` reports them, `layout_report()` does not yet. Expose overflowing frames and known text overflow by stable node id.
       Include a diagnostic code and axis. Report available, required and excess
       pixels when measurable. Leave unknown measurements absent. Keep existing
       report types and legacy placement behavior compatible.
 - [x] **Schema.** Define the [layout properties](#layout-properties) in YAML and generate
       JSON Schema. Test valid and invalid examples and check for stale generated output.
-- [ ] **Geometry.** Implement the [public API](#public-geometry-api), binding and layout
+- [ ] **Geometry.** The public API, the binding, its limits and Flexbox are done, see
+      [Automatic geometry](README.md#automatic-geometry). Grid, Masonry and `aspect_ratio` are
+      open. With a percentage as minimum size, Taffy can still make a box smaller than its
+      padding, which is reported as overflow. Implement the [public API](#public-geometry-api), binding and layout
       properties below. Resolve nested frames before drawing. Return positions and
       sizes by stable id. Keep the style input separate from computed frames.
 - [ ] **Verification.** Run compatibility, geometry, packaging and memory tests.
@@ -56,6 +59,8 @@ Define a typed synchronous callback `measure(leaf, constraints) -> MeasuredSize`
 For each axis, supply the known size in pixels if determined and the available
 space as a pixel limit, min-content or max-content. Distinguish zero from unknown.
 Return finite, nonnegative width and height in pixels, allowing fractional values.
+The last call for a leaf has its final frame as the available space. Report a larger result
+as a measurement warning, an overflow with the code `content`.
 Use only prepared data. Keep work bounded and exclude network, provider and Home Assistant
 calls. The engine may repeat measurement under different constraints. The types are
 defined in [`measure.py`](src/odl_layout/measure.py), and `TextMeasurer.measure()`

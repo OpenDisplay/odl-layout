@@ -1,11 +1,6 @@
 //! Private Taffy binding for `odl_layout`. Nothing here is public API.
-//!
-//! This only proves that Taffy runs. The real binding must still handle these limits:
-//!
-//! - Huge column counts panic or abort.
-//! - Infinite or NaN sizes give meaningless rectangles.
-//! - Taffy rounds its results by default, but the layout needs the fractional values.
-//! - The GIL is held during layout.
+
+mod geometry;
 
 use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::*;
@@ -14,6 +9,8 @@ use taffy::prelude::*;
 /// Position and size: `(x, y, width, height)`.
 type Rectangle = (f32, f32, f32, f32);
 
+/// Proves that Grid and Masonry are compiled in, until `compute` supports them.
+///
 /// Place items of the given heights in equal columns and return their rectangles.
 ///
 /// Items share rows in a Grid, or stack into the shortest column in Masonry.
@@ -69,6 +66,18 @@ fn rectangles_in_columns(
 #[pymodule]
 mod _native {
     use super::*;
+
+    #[pyfunction]
+    fn compute(
+        py: Python<'_>,
+        nodes: Vec<geometry::StyledNode>,
+        width: f32,
+        height: f32,
+        measure: Py<PyAny>,
+        max_measurements: usize,
+    ) -> PyResult<Option<Vec<geometry::Frame>>> {
+        geometry::compute(py, nodes, width, height, measure, max_measurements)
+    }
 
     #[pyfunction]
     #[pyo3(signature = (width, columns, gap, heights, *, masonry = false))]
