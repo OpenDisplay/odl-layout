@@ -232,8 +232,7 @@ When the library cannot know what is drawn, it gives no entry:
 - Without FriBidi, the renderer can draw text that it wrapped or shortened some pixels too wide. That gives no entry
   either, because more room would not help.
 - Ink that leaves its frame at the left or top does not count. Some letters do so by 1 to 2 px, and a stroke without
-  `exact_layout` by its width. Text with `parse_colors` and `align` but without `exact_layout` can do so by far more,
-  because the renderer aligns it once again.
+  `exact_layout` by its width.
 - Also left out: nodes that were dropped or hidden, children of a `stack` with `position: absolute`, whose place was
   chosen, and top-level containers larger than the canvas.
 
