@@ -4,7 +4,7 @@ Hypothesis prints the smallest failing tree and how to repeat it.
 """
 
 import pytest
-from hypothesis import given, settings
+from hypothesis import example, given, settings
 from hypothesis import strategies as st
 
 from odl_layout import MeasuredSize, layout_report, resolve_layout
@@ -150,7 +150,30 @@ grid_children = st.lists(
 )
 
 
+# Child 10 is the only one that starts in its row and also spans the next one, so its own row has no height.
+ROW_WITHOUT_HEIGHT = [{"span": 1, "row_span": 1} for _ in range(12)]
+ROW_WITHOUT_HEIGHT[8] = {"span": 2, "row_span": 2}
+ROW_WITHOUT_HEIGHT[10] = {"span": 1, "row_span": 2}
+
+
+def start_rows(children, columns):
+    """Return the row in which each child starts: at the first free place after the start of the child before it."""
+    taken, rows, row, column = set(), [], 0, 0
+    for child in children:
+        span = min(child["span"], columns)
+        while True:
+            cells = {(row + down, column + right) for down in range(child["row_span"]) for right in range(span)}
+            if column + span <= columns and not cells & taken:
+                break
+            row, column = (row, column + 1) if column + span < columns else (row + 1, 0)
+        taken |= cells
+        rows.append(row)
+    return rows
+
+
 @settings(max_examples=300, deadline=None)
+@example(ROW_WITHOUT_HEIGHT, 3, 0, 1, 0)
+@example(ROW_WITHOUT_HEIGHT, 3, 0, 300, 0)
 @given(grid_children, st.integers(1, 5) | SHARES, st.integers(0, 9), st.integers(0, 900), st.integers(0, 900))
 def test_grid_children_never_overlap_and_keep_their_order(children, columns, gap, width, height):
     leaves = [{"type": "leaf", "content": (4, 4), **child} for child in children]
@@ -162,8 +185,13 @@ def test_grid_children_never_overlap_and_keep_their_order(children, columns, gap
         assert all(
             box.x >= other.x1 or other.x >= box.x1 or box.y >= other.y1 or other.y >= box.y1 for other in placed[:index]
         )
-    starts = [(box.y, box.x) for box in placed]
+    rows = start_rows(children, columns if isinstance(columns, int) else len(columns))
+    starts = [(row, box.x) for row, box in zip(rows, placed, strict=True)]
     assert starts == sorted(starts)
+    # A row can have no height, and then the next one starts at the same place.
+    tops = sorted({(row, box.y) for row, box in zip(rows, placed, strict=True)})
+    assert len(tops) == len(set(rows))
+    assert [top for _, top in tops] == sorted(top for _, top in tops)
 
 
 @settings(max_examples=300, deadline=None)
