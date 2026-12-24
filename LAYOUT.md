@@ -19,10 +19,12 @@ The [engine backlog](LAYOUT_BACKLOG.md) is outside the initial release.
       and long labels. Keep legacy rendering unchanged. See
       [Measuring and fitting text](README.md#measuring-and-fitting-text). It needs the
       `exact_layout` option, which no released `odl-renderer` has yet.
-- [ ] **Warnings.** Expose overflowing frames and known text overflow by stable node id.
+- [x] **Warnings.** Expose overflowing frames and known text overflow by stable node id.
       Include a diagnostic code and axis. Report available, required and excess
       pixels when measurable. Leave unknown measurements absent. Keep existing
-      report types and legacy placement behavior compatible.
+      report types and legacy placement behavior compatible. `layout_report()` returns
+      them as `frame_overflows`, see [What does not fit](README.md#what-does-not-fit).
+      `resolve_layout()` will use the same codes and field names.
 - [x] **Schema.** Define the [layout properties](#layout-properties) in YAML and generate
       JSON Schema. Test valid and invalid examples and check for stale generated output.
 - [ ] **Geometry.** Implement the [public API](#public-geometry-api), binding and layout

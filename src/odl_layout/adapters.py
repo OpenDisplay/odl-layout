@@ -11,14 +11,18 @@ Field names and defaults mirror the handlers in ``odl_renderer.elements``.
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass
 from functools import lru_cache
 from typing import Any, Callable
 
 import qrcode
 from odl_renderer import FontManager, TextMetrics, measure_text
 from odl_renderer.coordinates import coerce_number
+from odl_renderer.elements import text as text_element
+from odl_renderer.measure import line_pitch
 
 from .errors import LayoutError
+from .ink import icon_ink, text_ink, union
 from .text import TextFit, TextMeasurer
 from .units import Box, Scale, coerce_bool, resolve_length
 
@@ -29,7 +33,22 @@ LAYOUT_KEYS = frozenset({"id", "w", "h", "grow", "span", "row_span", "position",
 
 _DEFAULT_FONT = "ppb.ttf"
 
+_TEXT_TYPES = frozenset({"text", "multiline"})
+# Drawn around the middle of their box, so they need their own size and not a distance from its corner.
+_CENTERED_TYPES = frozenset({"icon", "qrcode", "line"})
+
 Size = tuple[int, int]
+
+
+@dataclass(frozen=True, slots=True)
+class PlacedLeaf:
+    """A leaf in its box."""
+
+    element: dict[str, Any]
+    """The element as the renderer gets it."""
+    box: Box
+    metrics: TextMetrics | None = None
+    """What a text was placed with, so that nobody wraps it again. A ``multiline`` without ``exact_layout`` has none."""
 
 
 @lru_cache(maxsize=64)
@@ -49,11 +68,9 @@ class Leaves:
         self.scale = scale
         self.fonts = fonts
         self.texts = texts
-        self._handlers: dict[
-            str, tuple[Callable[[dict[str, Any], int | None], Size], Callable[..., dict[str, Any]]]
-        ] = {
-            "text": (self._text_size, self._text_emit),
-            "multiline": (self._multiline_size, self._multiline_emit),
+        self._handlers: dict[str, tuple[Callable[[dict[str, Any], int | None], Size], Callable[..., Any]]] = {
+            "text": (self._text_size, self._place_text),
+            "multiline": (self._multiline_size, self._place_text),
             "icon": (self._icon_size, self._icon_emit),
             "icon_sequence": (self._icon_sequence_size, self._icon_sequence_emit),
             "qrcode": (self._qrcode_size, self._qrcode_emit),
@@ -77,12 +94,140 @@ class Leaves:
         size_fn, _ = self._handler(element)
         return size_fn(element, max_w)
 
-    def emit(self, element: dict[str, Any], box: Box) -> dict[str, Any]:
+    def emit(self, element: dict[str, Any], box: Box) -> PlacedLeaf:
         _, emit_fn = self._handler(element)
-        placed = emit_fn(dict(element), box)
-        return {k: v for k, v in placed.items() if k not in LAYOUT_KEYS}
+        placed, metrics = emit_fn(dict(element), box), None
+        if element["type"] in _TEXT_TYPES:
+            placed, metrics = placed
+        return PlacedLeaf({k: v for k, v in placed.items() if k not in LAYOUT_KEYS}, box, metrics)
 
-    def _handler(self, element: dict[str, Any]) -> tuple[Callable[..., Size], Callable[..., dict[str, Any]]]:
+    def _place_text(self, out: dict[str, Any], box: Box) -> tuple[dict[str, Any], TextMetrics | None]:
+        if _is_exact(out):
+            return self._exact_text_emit(out, box)
+        return self._text_emit(out, box) if out["type"] == "text" else (self._multiline_emit(out, box), None)
+
+    # -- what is drawn ------------------------------------------------------
+
+    def drawn_box(self, leaf: PlacedLeaf) -> Box | None:
+        """Return the pixels a placed leaf covers, or None if that is nothing or cannot be known."""
+        element, box = leaf.element, leaf.box
+        if _has_icon_of_the_caller(element):
+            # Its ink is unknown, but none of it comes before its frame.
+            return Box(box.x, box.y, 1, 1)
+        match element["type"]:
+            case "text" | "multiline":
+                return self._drawn_text(leaf)
+            case "icon":
+                stroke_width = _stroke_width(element)
+                x, y = element["x"], element["y"]
+                return icon_ink(element["value"], element["size"], x, y, anchor="mm", stroke_width=stroke_width)
+            case "icon_sequence":
+                return self._drawn_icons(element)
+            case "qrcode":
+                side, _ = self._qrcode_size(element, None)
+                return Box(element["x"], element["y"], side, side)
+            case "polygon":
+                return union([Box(x, y, 1, 1) for x, y in element["points"]])
+            case "line":
+                thickness = int(coerce_number(element.get("width", 1), 1))
+                if element["x_start"] == element["x_end"] and element["y_start"] != element["y_end"]:
+                    return Box(element["x_start"] - thickness // 2, box.y, thickness, box.h)
+                return Box(box.x, element["y_start"] - thickness // 2, box.w, thickness)
+        return box if box.w > 0 and box.h > 0 else None
+
+    @staticmethod
+    def surely_fits(leaf: PlacedLeaf) -> bool:
+        """Return whether a text fits by the size it was placed with. Its ink is no larger, and finding that is slow."""
+        return leaf.metrics is not None and leaf.metrics.width <= leaf.box.w and leaf.metrics.height <= leaf.box.h
+
+    def required_size(self, leaf: PlacedLeaf, drawn: Box) -> Size:
+        """Return the size the box of a leaf that covers ``drawn`` would need.
+
+        What hangs out at the left or top does not count, except for leaves that grow in that direction.
+        """
+        element, box = leaf.element, leaf.box
+        if element["type"] in _CENTERED_TYPES:
+            return drawn.w, drawn.h
+        width, height = drawn.x1 - box.x, drawn.y1 - box.y
+        if element["type"] == "icon_sequence" and element.get("direction") == "left":
+            width = box.x1 - drawn.x
+        elif element["type"] == "icon_sequence" and element.get("direction") == "up":
+            height = box.y1 - drawn.y
+        if width > box.w and self._lines_were_fitted(leaf):
+            width = box.w
+        return width, height
+
+    def _drawn_text(self, leaf: PlacedLeaf) -> Box | None:
+        element = leaf.element
+        if _is_drawn_in_parts(element):
+            return self._drawn_parts(element)
+        font, stroke_width = self._font(element), _stroke_width(element)
+        x, y, anchor = element["x"], element["y"], "la"
+        if _is_exact(element):
+            # The renderer keeps room for the stroke on all sides of such a text.
+            x, y, anchor = x + stroke_width, y + font.getmetrics()[0] + stroke_width, "ls"
+        if element["type"] == "multiline":
+            pitch = int(coerce_number(element.get("offset_y", 0), 0))
+        else:
+            pitch = line_pitch(font, int(coerce_number(element.get("spacing", 5), 5)), stroke_width)
+        texts = leaf.metrics.lines if leaf.metrics else self._multiline_lines(element)
+        # Alignment moves only lines that are shorter than the widest one, so all of them can start at the left.
+        lines = (
+            text_ink(font, line, x, y + index * pitch, anchor=anchor, stroke_width=stroke_width)
+            for index, line in enumerate(texts)
+        )
+        return union([line for line in lines if line is not None])
+
+    def _drawn_parts(self, element: dict[str, Any]) -> Box | None:
+        """Return what a text with colors covers. The renderer puts the ink of every part at the top of its line."""
+        font, stroke_width = self._font(element), _stroke_width(element)
+        if element["type"] == "multiline":
+            offset_y = int(coerce_number(element.get("offset_y", 0), 0))
+            lines = [text_element.parse_colored_text(line) for line in self._multiline_lines(element)]
+            tops = [index * offset_y for index in range(len(lines))]
+        else:
+            lines = text_element.split_segments_by_newlines(text_element.parse_colored_text(str(element["value"])))
+            spacing = int(coerce_number(element.get("spacing", 5), 5))
+            tops, _ = text_element.calculate_multiline_positions(lines, font, spacing)
+        found = []
+        for parts, top in zip(lines, tops):
+            text_element.calculate_segment_positions(parts, font, element["x"], element.get("align", "left"), "la")
+            for part in parts:
+                y = element["y"] + top
+                found.append(text_ink(font, part.text, part.start_x, y, anchor="lt", stroke_width=stroke_width))
+        return union([part for part in found if part is not None])
+
+    def _drawn_icons(self, element: dict[str, Any]) -> Box | None:
+        size, spacing, _ = self._icon_sequence_metrics(element)
+        step = size + spacing
+        step_x, step_y = {"left": (-step, 0), "up": (0, -step), "down": (0, step)}.get(
+            element.get("direction", "right"), (step, 0)
+        )
+        x, y = element["x"], element["y"]
+        found = []
+        for name in element.get("icons") or []:
+            ink = icon_ink(name, size, x, y, anchor="lt", stroke_width=_stroke_width(element))
+            if ink is None:
+                return None
+            found.append(ink)
+            x, y = x + step_x, y + step_y
+        return union(found)
+
+    def _lines_were_fitted(self, leaf: PlacedLeaf) -> bool:
+        """Return whether the renderer wrapped or shortened every line to the box, by its own measure.
+
+        It adds up the advance of the letters. Without FriBidi that can be some pixels less than it draws. More
+        room would only move the break, so such a line does not count as too wide.
+        """
+        element = leaf.element
+        if element["type"] != "text" or _is_exact(element) or _stroke_width(element) or leaf.metrics is None:
+            return False
+        if _is_drawn_in_parts(element):
+            return False
+        font = self._font(element)
+        return all(font.getlength(line) <= leaf.box.w for line in leaf.metrics.lines)
+
+    def _handler(self, element: dict[str, Any]) -> tuple[Callable[..., Size], Callable[..., Any]]:
         element_type = element.get("type")
         if element_type not in self._handlers:
             raise LayoutError(
@@ -116,7 +261,7 @@ class Leaves:
         metrics = self._exact_text(element, max_w).metrics
         return metrics.width, metrics.height
 
-    def _exact_text_emit(self, element: dict[str, Any], box: Box) -> dict[str, Any]:
+    def _exact_text_emit(self, element: dict[str, Any], box: Box) -> tuple[dict[str, Any], TextMetrics]:
         _warn_geometry(element, ("x", "y", "start_y"))
         measured = self._exact_text(element, box.w)
         out = measured.element
@@ -128,7 +273,7 @@ class Leaves:
         for key in ("start_y", "y_padding"):
             out.pop(key, None)
         out.update(x=x, y=box.y, anchor="la")
-        return out
+        return out, measured.metrics
 
     def _text_metrics(self, element: dict[str, Any], max_w: int | None) -> TextMetrics:
         font = self._font(element)
@@ -160,9 +305,7 @@ class Leaves:
         metrics = self._text_metrics(element, max_w)
         return metrics.width, metrics.height
 
-    def _text_emit(self, out: dict[str, Any], box: Box) -> dict[str, Any]:
-        if _is_exact(out):
-            return self._exact_text_emit(out, box)
+    def _text_emit(self, out: dict[str, Any], box: Box) -> tuple[dict[str, Any], TextMetrics]:
         metrics = self._text_metrics(out, box.w)
         _warn_geometry(out, ("x", "y"))
         x = box.x + _align_offset(out.get("align", "left"), box.w - metrics.width)
@@ -171,7 +314,7 @@ class Leaves:
         for key in ("max_width", "truncate", "y_padding"):
             out.pop(key, None)
         out.update(x=x, y=box.y, anchor="la", size=self._text_px(out.get("size"), "md"))
-        return out
+        return out, metrics
 
     # -- multiline ----------------------------------------------------------
 
@@ -189,8 +332,6 @@ class Leaves:
         return width, (len(lines) - 1) * offset_y + ascent + descent
 
     def _multiline_emit(self, out: dict[str, Any], box: Box) -> dict[str, Any]:
-        if _is_exact(out):
-            return self._exact_text_emit(out, box)
         _warn_geometry(out, ("x", "y", "start_y"))
         out.pop("start_y", None)
         out.pop("y_padding", None)
@@ -314,6 +455,21 @@ class Leaves:
 
 def _is_exact(element: dict[str, Any]) -> bool:
     return coerce_bool(element.get("exact_layout", False))
+
+
+def _is_drawn_in_parts(element: dict[str, Any]) -> bool:
+    # Without exact_layout, the renderer takes any text that is not empty for yes, also "false".
+    return bool(element.get("parse_colors", False)) and not _is_exact(element)
+
+
+def _has_icon_of_the_caller(element: dict[str, Any]) -> bool:
+    """Return whether an icon comes from a set that the caller passes to the renderer."""
+    names = {"icon": [element.get("value")], "icon_sequence": element.get("icons") or []}.get(element["type"], [])
+    return any(str(name).rpartition(":")[0] not in ("", "mdi") for name in names)
+
+
+def _stroke_width(element: dict[str, Any]) -> int:
+    return int(coerce_number(element.get("stroke_width", 0), 0))
 
 
 def _align_offset(align: str, free: int) -> int:
