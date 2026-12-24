@@ -253,7 +253,7 @@ class TextMeasurer:
             # Finding the drawn pixels is slow, and text that fits needs none.
             None
             if _fits(metrics.width, available) and _fits(metrics.height, height)
-            else self._reach(settings, metrics),
+            else self._reach(settings, metrics, _line_align(leaf)),
         )
 
     def fit(
@@ -330,14 +330,38 @@ class TextMeasurer:
             narrowest = min(narrowest, self._metrics(settings.uncut()).width)
         return int(narrowest)
 
-    def _reach(self, settings: _Settings, metrics: TextMetrics) -> tuple[int, int]:
+    def _reach(self, settings: _Settings, metrics: TextMetrics, align: str) -> tuple[int, int]:
         """Return how far the drawn pixels reach from the top left corner of the text."""
-        font, stroke_width = self._load_font(settings), settings.stroke_width
+        path = self._font_paths[settings.font]
+        version = _file_version(path)
+        key = (path, version, settings, align)
+        ink = None if version is None else self._cache.get(key)
+        if ink is None:
+            font = self._load_font(settings)
+            width, height = self._drawn_reach(settings, metrics, align, font)
+            ink = TextMetrics(width, height, lines=())  # the cache holds metrics
+            if version is not None and _path(font) == path:
+                self._cache.put(key, ink)
+        return ink.width, ink.height
+
+    @staticmethod
+    def _drawn_reach(
+        settings: _Settings, metrics: TextMetrics, align: str, font: ImageFont.FreeTypeFont
+    ) -> tuple[int, int]:
+        stroke_width = settings.stroke_width
         pitch = settings.offset_y
         if pitch is None:
             pitch = line_pitch(font, settings.spacing, stroke_width)
+
+        def start(line: str) -> int:
+            if align == "left":
+                return stroke_width
+            right = int(font.getbbox(line, mode="1", stroke_width=stroke_width, anchor="ls")[2]) if line else 0
+            spare: int = metrics.width - right - stroke_width
+            return stroke_width + (spare // 2 if align == "center" else spare)
+
         lines = (
-            text_ink(font, line, stroke_width, metrics.baseline + index * pitch, anchor="ls", stroke_width=stroke_width)
+            text_ink(font, line, start(line), metrics.baseline + index * pitch, anchor="ls", stroke_width=stroke_width)
             for index, line in enumerate(metrics.lines)
         )
         ink = union([line for line in lines if line is not None])
@@ -453,6 +477,14 @@ def _whole(pixels: float) -> int:
     if not math.isfinite(pixels):
         raise LayoutError(f"Available space must be finite, got {pixels!r}")
     return max(0, math.floor(pixels + _ROUNDING_TOLERANCE))
+
+
+def _line_align(element: dict[str, Any]) -> str:
+    """Where the renderer puts lines that are narrower than the text. A ``multiline`` follows its anchor."""
+    if element["type"] == "multiline":
+        return {"m": "center", "r": "right"}.get(str(element.get("anchor") or "")[:1], "left")
+    align = element.get("align")
+    return align if align in ("center", "right") else "left"
 
 
 def _delimiter(element: dict[str, Any]) -> str:

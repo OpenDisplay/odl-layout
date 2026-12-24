@@ -144,11 +144,12 @@ in `tests/fixtures/chromium.json`, except where noted, and a test that notices w
 
 - **Weights below 1:** when the `grow` weights add up to less than 1, they share the space that is
   left beside the set sizes of the other children, even if a minimum makes one of those larger.
-- **Limits inside a wrapping row:** its smallest width ignores the `max_w` of its children, so the
-  row can be wider than needed.
+- **Limits inside a wrapping row:** its smallest width ignores the `max_w` of its children, and its
+  normal automatic width can do so too, so the row can be wider than needed.
 - **Wrapping columns:** their automatic width can differ by about the width of a word.
 - **Words wider than a column:** a text is measured at the width of the column before its longest
-  word widens it. Its frame can then be some lines higher than needed.
+  word widens it. Its frame can then be some lines higher than needed. With a word wider than the
+  `max_w` of the text itself, it can also be a line too low, without a case.
 - **Row spans over automatic rows:** a tall child makes all rows it covers higher by the same amount.
   Chrome can leave more of it to rows without other children.
 - **Percentage heights:** one that acts as `auto` is also stretched like `auto`. CSS does not
