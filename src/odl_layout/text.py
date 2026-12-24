@@ -23,6 +23,7 @@ from odl_renderer.coordinates import coerce_number
 from PIL import ImageFont
 
 from .errors import LayoutError
+from .ink import text_ink, union
 from .measure import Constraints, ContentSize, MeasuredSize
 from .units import coerce_bool
 
@@ -228,6 +229,9 @@ class TextMeasurer:
         The text wraps at the known or available width. Its min-content width is the longest word, or what
         is left of it with ``truncate``. A height never changes the text.
 
+        Text that is larger than its space also gets :attr:`MeasuredSize.drawn`, because the letters of the last
+        line often end well above its bottom.
+
         Raises:
             LayoutError: If the element is invalid or the installed renderer has no ``exact_layout``.
             ValueError: If the font cannot be loaded, or not at this size.
@@ -240,10 +244,16 @@ class TextMeasurer:
             limit = None
         else:
             limit = _whole(available)
-        metrics = self._metrics(settings.limited(limit))
+        settings = settings.limited(limit)
+        metrics = self._metrics(settings)
+        height = constraints.available_height if constraints.height is None else constraints.height
         return MeasuredSize(
             max(0, metrics.width if constraints.width is None else constraints.width),
             max(0, metrics.height if constraints.height is None else constraints.height),
+            # Finding the drawn pixels is slow, and text that fits needs none.
+            None
+            if _fits(metrics.width, available) and _fits(metrics.height, height)
+            else self._reach(settings, metrics),
         )
 
     def fit(
@@ -319,6 +329,19 @@ class TextMeasurer:
         if settings.truncate:
             narrowest = min(narrowest, self._metrics(settings.uncut()).width)
         return int(narrowest)
+
+    def _reach(self, settings: _Settings, metrics: TextMetrics) -> tuple[int, int]:
+        """Return how far the drawn pixels reach from the top left corner of the text."""
+        font, stroke_width = self._load_font(settings), settings.stroke_width
+        pitch = settings.offset_y
+        if pitch is None:
+            pitch = line_pitch(font, settings.spacing, stroke_width)
+        lines = (
+            text_ink(font, line, stroke_width, metrics.baseline + index * pitch, anchor="ls", stroke_width=stroke_width)
+            for index, line in enumerate(metrics.lines)
+        )
+        ink = union([line for line in lines if line is not None])
+        return (0, 0) if ink is None else (max(0, ink.x1), max(0, ink.y1))
 
     def _metrics(self, settings: _Settings) -> TextMetrics:
         path = self._font_paths.get(settings.font)
@@ -416,6 +439,10 @@ def _deep_size(value: Any) -> int:
     if is_dataclass(value):
         return size + sum(_deep_size(getattr(value, field.name)) for field in fields(value))
     return size
+
+
+def _fits(size: int, space: float | ContentSize) -> bool:
+    return isinstance(space, ContentSize) or size <= _whole(space)
 
 
 def _whole(pixels: float) -> int:

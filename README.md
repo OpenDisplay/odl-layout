@@ -606,7 +606,7 @@ result.boxes["history"]  # Box(x=8, y=32, w=184, h=80)
 | `code`       | `node_id`         | Meaning                                                          |
 |--------------|-------------------|------------------------------------------------------------------|
 | `"children"` | A box             | Its children need more than the space inside its padding         |
-| `"content"`  | A leaf            | Its content, measured in its final frame, is larger than the frame |
+| `"content"`  | A leaf            | What it draws in its final frame is larger than the frame        |
 | `"root"`     | The top-level box | It is larger than the `width` and `height` passed                |
 
 Overflow never moves, cuts or drops a node. Positions can be negative, because centered children that do not fit hang
@@ -614,14 +614,22 @@ out on both sides. Nodes that share an edge share its pixel, so equal children c
 
 `measure(leaf, constraints)` returns the size of a leaf. `constraints` holds the known `width` and `height`, or `None`,
 and the space per axis: pixels or a `ContentSize`. It is called several times per leaf, finally with the size of the
-frame as the available space. Return what the content needs there, and a larger size is reported as overflow.
-[`TextMeasurer.measure`](#measuring-and-fitting-text) does this for text. Exceptions in the callback reach the caller
-unchanged.
+frame as the available space. Return what the content needs there, and a larger size is reported as overflow. If less
+of it is visible, add `drawn=(width, height)`: how far the drawn pixels reach from the top left corner of the content.
+Then only those count as overflow. `drawn` never moves anything. [`TextMeasurer.measure`](#measuring-and-fitting-text)
+does all this for text, whose letters often end well above the bottom of their line. Exceptions in the callback reach
+the caller unchanged.
 
 `resolve_layout()` is synchronous, releases the GIL while it computes and can run in several threads, or inside its own
 callback. A layout has at most 5000 nodes and 32 levels, including those of the layouts whose callback it runs in.
-Sizes go up to 10 000 px. A layout that needs more than 100 000 measurements, or extends beyond 1 000 000 px, raises
-`LayoutError`.
+Sizes go up to 10 000 px. A layout that extends beyond 1 000 000 px raises `LayoutError`.
+
+The work of a layout is limited too, because boxes inside boxes that wrap can be laid out thousands of times. The limit
+counts the children that boxes lay out and the calls of `measure`, not the time, so the same tree gives the same answer
+on every computer. On a PC the engine reaches it in less than a second and raises `LayoutError`. An ordinary layout of
+5000 nodes needs less than a fifth of it. The time spent inside `measure` is not limited: measuring a text of 300 words
+can take 10 ms, and a leaf is measured several times. `TextMeasurer` remembers its results, so mainly the first
+time at each width counts. Keep long texts few, or limit them in your callback.
 
 ## Mixing with plain ODL
 
