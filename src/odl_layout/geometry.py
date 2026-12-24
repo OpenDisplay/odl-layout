@@ -11,10 +11,11 @@ from enum import StrEnum
 from typing import Any, Literal
 
 from odl_renderer import should_show_element
+from odl_taffy import StyledNode
 
 from .engine import CONTAINERS
 from .errors import LayoutError
-from .geometry_engine import Edges, Frame, GeometryEngine, Leaf, StyledNode, padding_sides, styled_node
+from .geometry_engine import Edges, Frame, GeometryEngine, Leaf, padding_sides, styled_node
 from .measure import MeasureLeaf
 from .report import OverflowCode
 from .schema.resources import SCHEMA

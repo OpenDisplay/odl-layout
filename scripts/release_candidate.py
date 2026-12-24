@@ -4,7 +4,7 @@ A candidate is a directory with the built files in dist/ and a record.json that 
 Run from the root of a checkout: the project's name comes from its pyproject.toml.
 
 Copied from odl-renderer, because both libraries release by themselves and share no package for tools.
-Only WHEEL_PLATFORMS and check-pending are specific to this one. Take over fixes in both.
+Only wheel checks and check-pending are specific to this one. Take over fixes in both.
 
 python3 scripts/release_candidate.py record DIR --revision SHA --run-id ID
 python3 scripts/release_candidate.py verify DIR --revision SHA --run-id ID --version V --hashes "$(sha256sum *)"
@@ -25,15 +25,6 @@ import tomllib
 from pathlib import Path
 
 RECORD_FILE = "record.json"
-# A release has exactly one wheel for each. LAYOUT.md, "Packaging", lists the platforms.
-WHEEL_PLATFORMS = {
-    "Linux x86_64 with glibc": r"manylinux.*_x86_64",
-    "Linux aarch64 with glibc": r"manylinux.*_aarch64",
-    "Linux x86_64 with musl": r"musllinux.*_x86_64",
-    "Linux aarch64 with musl": r"musllinux.*_aarch64",
-    "Windows x64": r"win_amd64",
-    "macOS on Apple Silicon": r"macosx.*_arm64",
-}
 
 
 def _project() -> dict:
@@ -58,13 +49,11 @@ def _check_names(names: set[str], project: str, version: str) -> None:
     for name in sorted(wheels):
         if not (name.startswith(f"{prefix}-") and name.endswith(".whl")):
             sys.exit(f"{name} is not a wheel of {project} {version}")
-    for platform, pattern in WHEEL_PLATFORMS.items():
-        matching = {name for name in wheels if re.fullmatch(rf".*-{pattern}\.whl", name)}
-        if len(matching) != 1:
-            sys.exit(f"Expected one wheel for {platform}, found {len(matching)}")
-        wheels -= matching
-    if wheels:
-        sys.exit(f"No release platform matches {min(wheels)}")
+    expected = f"{prefix}-py3-none-any.whl"
+    if expected not in wheels:
+        sys.exit(f"Missing pure Python wheel {expected}")
+    if extra := wheels - {expected}:
+        sys.exit(f"Unexpected wheel {min(extra)}")
 
 
 def _compare_files(files: dict[str, str], expected: dict[str, str], source: str) -> None:

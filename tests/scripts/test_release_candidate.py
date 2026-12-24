@@ -14,17 +14,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 REVISION = "a" * 40
 SDIST = "odl_demo-1.2.3.tar.gz"
-WHEELS = [
-    f"odl_demo-1.2.3-cp311-abi3-{platform}.whl"
-    for platform in (
-        "macosx_11_0_arm64",
-        "manylinux2014_aarch64.manylinux_2_17_aarch64",
-        "manylinux2014_x86_64.manylinux_2_17_x86_64",
-        "musllinux_1_2_aarch64",
-        "musllinux_1_2_x86_64",
-        "win_amd64",
-    )
-]
+WHEELS = ["odl_demo-1.2.3-py3-none-any.whl"]
 
 
 def _load():
@@ -86,23 +76,8 @@ def test_record_describes_every_file(project, capsys):
     ("change", "message"),
     [
         (lambda dist: (dist / SDIST).unlink(), "source distribution"),
-        *[
-            (lambda dist, name=name: (dist / name).unlink(), message)
-            for name, message in zip(
-                WHEELS,
-                [
-                    "macOS on Apple Silicon, found 0",
-                    "Linux aarch64 with glibc, found 0",
-                    "Linux x86_64 with glibc, found 0",
-                    "Linux aarch64 with musl, found 0",
-                    "Linux x86_64 with musl, found 0",
-                    "Windows x64, found 0",
-                ],
-                strict=True,
-            )
-        ],
-        (lambda dist: (dist / "odl_demo-1.2.3-cp312-abi3-win_amd64.whl").touch(), "Windows x64, found 2"),
-        (lambda dist: (dist / "odl_demo-1.2.3-py3-none-any.whl").touch(), "py3-none-any"),
+        (lambda dist: (dist / WHEELS[0]).unlink(), "pure Python"),
+        (lambda dist: (dist / "odl_demo-1.2.3-cp312-abi3-win_amd64.whl").touch(), "win_amd64"),
         (lambda dist: (dist / "notes.txt").touch(), "notes.txt"),
         (lambda dist: (dist / "odl_demo-1.2.2-py3-none-any.whl").touch(), "odl_demo-1.2.2"),
         (lambda dist: (dist / "nested").mkdir(), "nested"),
@@ -130,7 +105,7 @@ def test_verify_accepts_the_approved_files(project, separator):
         ({"run-id": "43"}, "run_id"),
         ({"version": "1.2.4"}, "version"),
         ({"hashes": _hashes().replace(SDIST, "other.tar.gz")}, "approved hashes"),
-        ({"hashes": _hashes().splitlines()[0]}, "abi3"),
+        ({"hashes": _hashes().splitlines()[0]}, "py3-none-any"),
         ({"hashes": _hashes() + "\n" + _hashes()}, "twice"),
         ({"hashes": _hashes().replace("\n", "")}, "hashes"),
         ({"hashes": "0" * 64 + "  " + _hashes().split(maxsplit=1)[1]}, SDIST),

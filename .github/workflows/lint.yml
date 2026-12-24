@@ -20,11 +20,6 @@ jobs:
       - name: Set up Python
         run: uv python install 3.11
 
-      - name: Install the Rust version in rust-toolchain.toml
-        run: rustup toolchain install --no-self-update
-
-      - uses: Swatinem/rust-cache@v2
-
       - name: Install dependencies
         run: uv sync --all-extras
 

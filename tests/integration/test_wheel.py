@@ -5,6 +5,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -32,14 +33,17 @@ def run(*command, cwd, **environment):
 
 @pytest.mark.skipif(shutil.which("uv") is None, reason="needs uv to build and install the wheel")
 def test_schema_files_are_readable_from_an_installed_wheel(tmp_path):
-    # Without this, Maturin downloads Rust when it is missing, and the test would hide that.
-    no_download = {"MATURIN_NO_INSTALL_RUST": "1"}
-    run("uv", "build", "--wheel", "--out-dir", tmp_path / "dist", ROOT, cwd=tmp_path, **no_download)
-    (wheel,) = (tmp_path / "dist").glob("*.whl")
+    if "LAYOUT_DIST" in os.environ:
+        dist = Path(os.environ["LAYOUT_DIST"]).resolve()
+    else:
+        dist = tmp_path / "dist"
+        run("uv", "build", "--wheel", "--out-dir", dist, ROOT, cwd=tmp_path)
+    (wheel,) = dist.glob("*.whl")
+    assert wheel.name.endswith("-py3-none-any.whl")
     venv = tmp_path / "venv"
     python = venv / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
     run("uv", "venv", "--python", sys.executable, venv, cwd=tmp_path)
-    run("uv", "pip", "install", "--python", python, wheel, cwd=tmp_path)
+    run("uv", "pip", "install", "--python", python, wheel, "odl-taffy @ " + binding_url(), cwd=tmp_path)
 
     location, definitions, schema, version = json.loads(run(python, "-I", "-c", READ_RESOURCES, cwd=tmp_path))
 
@@ -47,3 +51,8 @@ def test_schema_files_are_readable_from_an_installed_wheel(tmp_path):
     assert definitions == (SCHEMA_DIR / "layout.yml").read_text(encoding="utf-8")
     assert schema == json.loads((SCHEMA_DIR / "layout.schema.json").read_text(encoding="utf-8"))
     assert f'version: "{version}"' in definitions
+
+
+def binding_url():
+    source = tomllib.loads((ROOT / "pyproject.toml").read_text())["tool"]["uv"]["sources"]["odl-taffy"]
+    return f"git+{source['git']}@{source['rev']}"

@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = ">=3.11"
 resolution-markers = [
     "python_full_version >= '3.15'",
@@ -1091,6 +1091,7 @@ version = "0.1.2"
 source = { editable = "." }
 dependencies = [
     { name = "odl-renderer" },
+    { name = "odl-taffy" },
 ]
 
 [package.optional-dependencies]
@@ -1115,6 +1116,7 @@ requires-dist = [
     { name = "jsonschema", marker = "extra == 'test'", specifier = ">=4.23.0" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.19.1" },
     { name = "odl-renderer", specifier = ">=0.5.13" },
+    { name = "odl-taffy", git = "https://github.com/OpenDisplay/odl-taffy.git?rev=21e46cbb7e6552e2280cf81d80b5fa74fe75e528" },
     { name = "prek", marker = "extra == 'dev'", specifier = ">=0.3.4" },
     { name = "pytest", marker = "extra == 'test'", specifier = ">=9.0.2" },
     { name = "pytest-asyncio", marker = "extra == 'test'", specifier = ">=1.3.0" },
@@ -1139,6 +1141,11 @@ sdist = { url = "https://files.pythonhosted.org/packages/35/43/6fd4a0a01c3b7a4e0
 wheels = [
     { url = "https://files.pythonhosted.org/packages/66/bd/21ffe3cc08671a8a9e7354bb1e6773b89ce257418d177f3fc7f39cf0360e/odl_renderer-0.5.13-py3-none-any.whl", hash = "sha256:73f1b1072178b7fef902d38d3137b29d5edd469b730e0c15a561e9c9c7e75d9f", size = 874248, upload-time = "2026-09-27T12:25:03.07Z" },
 ]
+
+[[package]]
+name = "odl-taffy"
+version = "0.0.0.dev0"
+source = { git = "https://github.com/OpenDisplay/odl-taffy.git?rev=21e46cbb7e6552e2280cf81d80b5fa74fe75e528#21e46cbb7e6552e2280cf81d80b5fa74fe75e528" }
 
 [[package]]
 name = "packaging"
