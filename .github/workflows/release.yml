@@ -33,19 +33,26 @@ jobs:
       contents: write
       pull-requests: write
     runs-on: ubuntu-latest
-    # One at a time, so that a later push does not see the release PR of an earlier one as untagged.
+    # One at a time, so that a later push waits until the release PR of an earlier one has its tag.
     concurrency:
       group: release-please
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # To compare the commits of release PRs with this one
 
       - name: Check that no release PR was left without a tag
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh pr list --state merged --base main --label "autorelease: pending" \
-            --json number,title,mergeCommit > "$RUNNER_TEMP/pending.json"
-          python3 scripts/release_candidate.py check-pending --revision "$GITHUB_SHA" < "$RUNNER_TEMP/pending.json"
+          # Not `gh pr list --label`: it uses the search, which can lag behind.
+          gh api --method GET --paginate "repos/$GITHUB_REPOSITORY/issues" \
+            -f state=closed -f labels="autorelease: pending" \
+            --jq '.[] | select(.pull_request.merged_at) | .number' > "$RUNNER_TEMP/numbers.txt"
+          while read -r number; do
+            gh api "repos/$GITHUB_REPOSITORY/pulls/$number" --jq 'select(.base.ref == "main") | tojson'
+          done < "$RUNNER_TEMP/numbers.txt" > "$RUNNER_TEMP/pulls.jsonl"
+          python3 scripts/release_candidate.py check-pending --revision "$GITHUB_SHA" < "$RUNNER_TEMP/pulls.jsonl"
 
       - uses: googleapis/release-please-action@v4
         id: release

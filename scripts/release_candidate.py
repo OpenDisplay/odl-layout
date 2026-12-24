@@ -10,7 +10,7 @@ python3 scripts/release_candidate.py record DIR --revision SHA --run-id ID
 python3 scripts/release_candidate.py verify DIR --revision SHA --run-id ID --version V --hashes "$(sha256sum *)"
 python3 scripts/release_candidate.py check-run --revision SHA < run.json
 python3 scripts/release_candidate.py check-tag --revision SHA --version V
-python3 scripts/release_candidate.py check-pending --revision SHA < pull-requests.json
+python3 scripts/release_candidate.py check-pending --revision SHA < pulls.jsonl
 """
 
 from __future__ import annotations
@@ -160,15 +160,26 @@ def check_tag(options: argparse.Namespace) -> None:
     print(f"{tag} has the same source as {options.revision}")
 
 
+def _is_ancestor(commit: str, revision: str) -> bool:
+    result = subprocess.run(["git", "merge-base", "--is-ancestor", commit, revision], capture_output=True, text=True)
+    if result.returncode == 1:
+        return False
+    if result.returncode and "Not a valid commit name" in result.stderr:
+        return False  # Merged after this checkout, so not in it.
+    result.check_returncode()
+    return True
+
+
 def check_pending(options: argparse.Namespace) -> None:
     """Stop before release-please tags a release PR that was merged some time ago.
 
     It tags every merged release PR that still has the label, at the next push. That is right for
-    the push that merged it, which is the revision given here, and a surprise for any other.
+    the push that merged it, which is the revision given here, and a surprise for a later one. A run
+    that had to wait can also see a release PR that was merged after its revision. That is no surprise.
     """
-    for pull_request in json.load(sys.stdin):
-        merge = pull_request["mergeCommit"]["oid"]
-        if merge != options.revision:
+    for pull_request in map(json.loads, sys.stdin):
+        merge = pull_request["merge_commit_sha"]
+        if merge != options.revision and _is_ancestor(merge, options.revision):
             sys.exit(
                 f"Release PR #{pull_request['number']} ({pull_request['title']}) was merged as {merge} but has no tag. "
                 "See 'A merged release PR has no tag' in the README."

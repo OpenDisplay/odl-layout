@@ -23,21 +23,35 @@ def sdist(tmp_path_factory):
     return path
 
 
-def test_install_without_rust_fails_at_once_and_says_why(sdist, tmp_path):
-    subprocess.run([UV, "venv", "--python", sys.executable, tmp_path / "venv"], check=True, capture_output=True)
+@pytest.fixture
+def python(tmp_path):
+    subprocess.run([UV, "venv", "--seed", "--python", sys.executable, tmp_path / "venv"], check=True)
+    return tmp_path / "venv" / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
+
+
+def run_without_rust(tmp_path, *command):
     empty = tmp_path / "empty"
     empty.mkdir()
-    result = subprocess.run(
-        [UV, "pip", "install", "--no-deps", "--python", tmp_path / "venv", sdist],
-        env={**os.environ, "PATH": str(empty)},
-        capture_output=True,
-        text=True,
-        # Generous for fetching Maturin, but far too short for downloading Rust and compiling.
-        timeout=60,
+    # The time limit is generous for fetching Maturin, but far too short for downloading Rust and compiling.
+    return subprocess.run(
+        command, env={**os.environ, "PATH": str(empty)}, cwd=tmp_path, capture_output=True, text=True, timeout=60
     )
+
+
+def test_install_without_rust_fails_at_once_and_says_why(sdist, python, tmp_path):
+    result = run_without_rust(tmp_path, UV, "pip", "install", "--no-deps", "--python", python, sdist)
 
     assert result.returncode
     assert "cargo is not on PATH" in result.stderr
+
+
+def test_build_without_isolation_fails_the_same_way(sdist, python, tmp_path):
+    # pip then calls only the hooks that build something, not the ones that ask for requirements.
+    subprocess.run([UV, "pip", "install", "--python", python, "maturin>=1.9.4,<2.0"], check=True)
+    result = run_without_rust(tmp_path, python, "-m", "pip", "wheel", "--no-build-isolation", "--no-deps", sdist)
+
+    assert result.returncode
+    assert "cargo is not on PATH" in result.stdout + result.stderr
 
 
 def test_sdist_does_not_pin_the_toolchain_of_its_users(sdist):

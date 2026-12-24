@@ -238,26 +238,6 @@ def test_check_run_refuses_a_missing_run(monkeypatch):
         _check_run(monkeypatch, "")
 
 
-def _check_pending(monkeypatch, *merge_commits):
-    pull_requests = [
-        {"number": 8, "title": "chore(main): release odl-demo 1.2.3", "mergeCommit": {"oid": commit}}
-        for commit in merge_commits
-    ]
-    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(pull_requests)))
-    release_candidate.main(["check-pending", "--revision", REVISION])
-
-
-@pytest.mark.parametrize("merge_commits", [(), (REVISION,)])
-def test_check_pending_accepts_the_release_pr_merged_by_this_push(monkeypatch, merge_commits):
-    _check_pending(monkeypatch, *merge_commits)
-
-
-@pytest.mark.parametrize("merge_commits", [("b" * 40,), (REVISION, "b" * 40)])
-def test_check_pending_refuses_one_merged_earlier(monkeypatch, merge_commits):
-    with pytest.raises(SystemExit, match="#8 .*release odl-demo 1.2.3.* was merged as bbb.* has no tag"):
-        _check_pending(monkeypatch, *merge_commits)
-
-
 def _git(*arguments):
     command = ["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *arguments]
     return subprocess.run(command, check=True, capture_output=True, text=True).stdout.strip()
@@ -314,3 +294,35 @@ def test_check_tag_refuses_an_unknown_revision(release):
 
     with pytest.raises(SystemExit, match="b" * 40):
         _check_tag("b" * 40)
+
+
+@pytest.fixture
+def pushes(project):
+    """Three pushes to main, checked out at the second one, as in a run that had to wait."""
+    _git("init", "-q", "-b", "main")
+    commits = []
+    for message in ("earlier", "current", "later"):
+        _git("commit", "-q", "--allow-empty", "-m", message)
+        commits.append(_git("rev-parse", "HEAD"))
+    _git("reset", "-q", "--hard", "HEAD~1")
+    return dict(zip(("earlier", "current", "later"), commits, strict=True), unknown="b" * 40)
+
+
+def _check_pending(monkeypatch, pushes, *merged):
+    lines = [
+        json.dumps({"number": 8, "title": "release odl-demo 1.2.3", "merge_commit_sha": pushes[name]}) + "\n"
+        for name in merged
+    ]
+    monkeypatch.setattr("sys.stdin", io.StringIO("".join(lines)))
+    release_candidate.main(["check-pending", "--revision", pushes["current"]])
+
+
+@pytest.mark.parametrize("merged", [(), ("current",), ("later",), ("unknown",), ("current", "later")])
+def test_check_pending_accepts_release_prs_of_this_or_a_later_push(monkeypatch, pushes, merged):
+    _check_pending(monkeypatch, pushes, *merged)
+
+
+@pytest.mark.parametrize("merged", [("earlier",), ("later", "earlier")])
+def test_check_pending_refuses_one_merged_earlier(monkeypatch, pushes, merged):
+    with pytest.raises(SystemExit, match=f"#8 .*release odl-demo 1.2.3.* was merged as {pushes['earlier']}"):
+        _check_pending(monkeypatch, pushes, *merged)

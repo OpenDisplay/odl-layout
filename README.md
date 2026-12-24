@@ -50,8 +50,8 @@ pip install odl-layout
 
 Platforms without a prebuilt wheel, and development installs, need [Rust](https://rustup.rs) 1.85 or newer. The
 layout engine includes a small native module, built from [`rust/`](rust). In a checkout, `uv sync --all-extras`
-builds it. Run that again after changing the Rust code to rebuild it. Rust is never downloaded for you: without it, the
-installation stops at once and says so.
+builds it. Run that again after changing the Rust code to rebuild it. Without Rust, the installation stops at once and says
+so. If you use rustup, it downloads the version pinned in `rust-toolchain.toml` by itself, but only in a checkout.
 
 ## Quickstart
 
@@ -712,13 +712,14 @@ branch by editing the workflow there.
 - **The release PR was merged before its `uv.lock` commit:** that version cannot be published, because its candidate
   always fails the `uv.lock` check. Release the next patch version instead.
 - **A merged release PR has no tag:** release-please would tag it at the next push to `main`, however old it is, so the
-  Release Please run stops instead and names the PR and its merge commit. If the run of that merge failed or was
-  cancelled, run it again. Otherwise create the tag and the release yourself and mark the PR as done:
+  Release Please run stops instead and names the PR and its merge commit. Wait for the run of that merge, or start it
+  again if it failed or was cancelled. Then look whether the tag exists. If it does not, create the tag and the release
+  yourself and mark the PR as done:
 
   ```bash
   gh release create odl-layout-v<version> --target <merge commit> --notes "See CHANGELOG.md"
   gh pr edit <PR number> --remove-label "autorelease: pending" --add-label "autorelease: tagged"
   ```
 
-  Then run the stopped run again. This publishes nothing. release-please needs the tag to find the changes since that
+  Then start the stopped run again. None of this publishes anything. release-please needs the tag to find the changes since that
   version, also when you never publish it.
