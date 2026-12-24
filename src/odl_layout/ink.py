@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from typing import Any
 
 from odl_renderer.elements import icons
@@ -25,6 +25,14 @@ def text_ink(font: Any, text: str, x: int, y: int, *, anchor: str = "la", stroke
     )
     ink = mask.point(_VISIBLE, "L").getbbox()
     return ink and Box(x + left + ink[0], y + top + ink[1], ink[2] - ink[0], ink[3] - ink[1])
+
+
+def lines_ink(
+    font: Any, lines: Iterable[tuple[str, int, int]], *, anchor: str = "la", stroke_width: int = 0
+) -> Box | None:
+    """Return the smallest box around the ink of several lines, each with its own ``x`` and ``y``."""
+    found = [text_ink(font, line, x, y, anchor=anchor, stroke_width=stroke_width) for line, x, y in lines]
+    return union([ink for ink in found if ink is not None])
 
 
 def icon_ink(name: Any, size: int, x: int, y: int, *, anchor: str, stroke_width: int = 0) -> Box | None:

@@ -16,6 +16,7 @@ from .engine import CONTAINERS
 from .errors import LayoutError
 from .geometry_engine import Edges, Frame, GeometryEngine, Leaf, StyledNode, padding_sides, styled_node
 from .measure import MeasureLeaf
+from .report import OverflowCode
 from .schema.resources import SCHEMA
 from .schema.validation import validate_child, validate_container
 from .units import Box
@@ -24,7 +25,7 @@ from .units import Box
 # more on how its boxes are nested than on their number, and `MAX_WORK` limits that.
 MAX_NODES = 5000
 
-# The engine calls itself for every level. At this depth it needs less than 288 KiB of stack, while the
+# The engine calls itself for every level. At this depth it needs less than 320 KiB of stack, while the
 # smallest thread stacks in use are 512 KiB. `MAX_WORK` limits the work of deep trees. Layouts started inside
 # `measure` share the limit, because they share the stack.
 MAX_DEPTH = 32
@@ -43,19 +44,6 @@ _CHILD_PROPERTIES = frozenset(
 # Two routes to the same edge can differ in the last digits. Moving the rounding threshold from exactly
 # half a pixel to where no division of a display ends up makes them round alike.
 _HALF_PIXEL = 0.5 + 1 / 256
-
-
-class OverflowCode(StrEnum):
-    """What hangs out of what."""
-
-    CHILDREN = "children"
-    """The children of a box need more than its space inside the padding."""
-    CONTENT = "content"
-    """The content of a leaf, as measured in its final frame, is larger than that frame. If ``measure`` says what is
-    drawn of it, only that counts. Or a child is larger than its cell in ``grid`` or its column in ``masonry``, so it
-    covers the next one. ``available`` is then the size of that cell."""
-    ROOT = "root"
-    """The top-level box is larger than the size passed to :func:`resolve_layout`."""
 
 
 class UnplacedReason(StrEnum):

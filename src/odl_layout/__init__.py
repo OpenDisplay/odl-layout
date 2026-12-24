@@ -9,9 +9,9 @@ from typing import Any
 
 from .engine import CONTAINERS, Engine
 from .errors import LayoutError
-from .geometry import GeometryOverflow, LayoutGeometry, OverflowCode, UnplacedNode, UnplacedReason, resolve_layout
+from .geometry import GeometryOverflow, LayoutGeometry, UnplacedNode, UnplacedReason, resolve_layout
 from .measure import Constraints, ContentSize, MeasuredSize, MeasureLeaf
-from .report import LayoutReport, Overflow
+from .report import FrameOverflow, LayoutReport, Overflow, OverflowCode
 from .text import TextCache, TextFit, TextMeasurer, TextOverflow
 from .units import Box, Scale
 
@@ -22,6 +22,7 @@ __all__ = [
     "Box",
     "Constraints",
     "ContentSize",
+    "FrameOverflow",
     "GeometryOverflow",
     "LayoutError",
     "LayoutGeometry",
@@ -88,7 +89,7 @@ def layout_report(
     """Lay out a payload like :func:`layout` and also report what the engine found.
 
     Give a node an ``id`` to get the box it was placed in. The report also lists
-    containers whose content did not fit and nodes that were left out.
+    what did not fit and nodes that were left out.
 
     Args:
         payload: ODL element list, optionally containing layout containers.
@@ -99,11 +100,11 @@ def layout_report(
             tokens never resolve below 7 points on that display.
 
     Returns:
-        The elements together with boxes, overflows and dropped ids.
+        The elements together with boxes, overflows, dropped ids and every frame that is too small.
 
     Raises:
         LayoutError: If the layout configuration is invalid or an ``id`` is used twice.
     """
-    engine = Engine(width, height, font_dirs, diagonal_in)
+    engine = Engine(width, height, font_dirs, diagonal_in, check_frames=True)
     elements = engine.run(payload)
-    return LayoutReport(elements, engine.boxes, engine.overflows, engine.dropped)
+    return LayoutReport(elements, engine.boxes, engine.overflows, engine.dropped, engine.frame_overflows)

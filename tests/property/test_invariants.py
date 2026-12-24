@@ -3,7 +3,7 @@
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from odl_layout import layout
+from odl_layout import layout, layout_report
 from tests.conftest import box
 
 leaf = st.builds(lambda g: {"type": "rectangle", "fill": "black", "grow": g}, st.integers(min_value=1, max_value=3))
@@ -56,3 +56,30 @@ def test_leaves_do_not_overlap_without_stacks(tree):
     for i, a in enumerate(rects):
         for b in rects[i + 1 :]:
             assert not _overlap(a, b)
+
+
+lengths = st.one_of(st.integers(min_value=1, max_value=250), st.sampled_from(["33%", "50%", "100%"]))
+sized_leaf = st.builds(lambda w, h: {"type": "rectangle", "fill": "black", "w": w, "h": h}, lengths, lengths)
+sized_trees = st.recursive(sized_leaf, container, max_leaves=12).filter(lambda t: t["type"] != "rectangle")
+
+
+@settings(max_examples=400, deadline=None)
+@given(sized_trees)
+def test_a_leaf_outside_the_canvas_is_explained_by_a_frame_overflow(tree):
+    report = layout_report([tree], 400, 300)
+    assert report.elements == layout([tree], 400, 300)
+    axes = {overflow.axis for overflow in report.frame_overflows}
+    for element in report.elements:
+        x, y, w, h = box(element)
+        if w > 0 and h > 0:
+            assert x + w <= 400 or "width" in axes
+            assert y + h <= 300 or "height" in axes
+
+
+@settings(max_examples=400, deadline=None)
+@given(st.sampled_from(["row", "column"]), st.lists(sized_leaf, min_size=1, max_size=8), st.integers(0, 20))
+def test_an_overflow_by_visible_children_is_also_a_frame_overflow(kind, children, gap):
+    report = layout_report([{"type": kind, "gap": gap, "children": children}], 400, 300)
+    frames = [(entry.node_type, entry.axis, entry.excess) for entry in report.frame_overflows]
+    for overflow in report.overflows:
+        assert (overflow.container, overflow.axis, overflow.needed - overflow.available) in frames

@@ -185,14 +185,57 @@ report.boxes["temperature"]  # Box(x=0, y=0, w=800, h=...)
 |-------------|--------------------------------------------------------------------------------------------|
 | `elements`  | The positioned ODL elements, identical to the result of `layout()`                         |
 | `boxes`     | Outer box (`x`, `y`, `w`, `h`) of every placed node with an `id`                          |
-| `overflows` | One entry per row, column or grid whose content did not fit: `node_id`, `container`, `needed` and `available` pixels |
+| `overflows` | One entry per row, column or grid too small for its children along the direction it places them in: `node_id`, `container`, `axis`, `needed` and `available` pixels |
 | `dropped`   | `id` of every node left out of a [fixed grid](#fixed-grids) because it found no room       |
+| `frame_overflows` | Every frame that is too small, on both axes and including text. See [below](#what-does-not-fit) |
 
 An `id` works on containers and on elements inside them, and is not passed on to the renderer. Hidden nodes are not
 reported. An `id` must be a non-empty string, and using the same one twice raises `LayoutError`.
 
-Overflowing content is still drawn and still logged; the report lets a caller react, for example by leaving something
-out and laying out again.
+Overflowing content is still drawn; the report lets a caller react, for example by leaving something out and laying out
+again.
+
+### What does not fit
+
+`frame_overflows` has one entry per frame and axis, a container before its children:
+
+```python
+for overflow in report.frame_overflows:
+    print(overflow.node_id, overflow.code, overflow.axis, overflow.excess)  # e.g. temperature content width 40
+```
+
+| Field                             | Notes                                                                       |
+|-----------------------------------|-----------------------------------------------------------------------------|
+| `node_id`, `node_type`            | The container or leaf whose frame is too small. The id is `None` without one |
+| `code`                            | `"children"`: a container is too small for its children, gaps included. `"content"`: a leaf is larger than its frame |
+| `axis`                            | `"width"` or `"height"`                                                     |
+| `available`, `required`, `excess` | Pixels. The space of a container is what its padding leaves                 |
+
+- Only what is drawn counts, so `required` ends where the ink of the last letters, the last icon or the last
+  background ends. Room that the font keeps below its letters, spacers, and padding or empty containers without a
+  background may hang out. `overflows` counts their full frames, and it leaves out the gaps of a row or column. So one
+  of the two can have an entry that the other has not.
+- A container limits most children to its own size. Then the child has the entry, because its frame is too small.
+- Text counts as it is drawn. `clamp` and `truncate` shorten it. `max_lines` does so only with
+  [`exact_layout`](#measuring-and-fitting-text); without it, all lines are drawn.
+- Entries are exact, so an excess of 1 px is possible. Ignore small ones if that suits your use.
+- `icon`, `qrcode` and `line` are drawn around the middle of their frame. They have an entry when they are larger than
+  it. `polygon` counts from the corner of its frame to its furthest point on the right and below. The other shapes
+  are drawn to fit their frame.
+
+When the library cannot know what is drawn, it gives no entry:
+
+- Elements that the renderer refuses.
+- Icons from a set that you pass to the renderer, unless their frame starts at or beyond the edge of the container.
+  Then they are lost for sure, but not how much of them, so `required` ends at the first pixel of that frame. It is
+  the least that is needed.
+- Without FriBidi, the renderer can draw text that it wrapped or shortened some pixels too wide. That gives no entry
+  either, because more room would not help.
+- Ink that leaves its frame at the left or top does not count. Some letters do so by 1 to 2 px, and a stroke without
+  `exact_layout` by its width. Text with `parse_colors` and `align` but without `exact_layout` can do so by far more,
+  because the renderer aligns it once again.
+- Also left out: nodes that were dropped or hidden, children of a `stack` with `position: absolute`, whose place was
+  chosen, and top-level containers larger than the canvas.
 
 ---
 
