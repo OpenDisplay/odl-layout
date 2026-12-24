@@ -676,14 +676,15 @@ the caller unchanged.
 
 `resolve_layout()` is synchronous, releases the GIL while it computes and can run in several threads, or inside its own
 callback. A layout has at most 5000 nodes and 32 levels, including those of the layouts whose callback it runs in.
-The `row_span` of all children of a grid can add up to at most 9999. Sizes go up to 10 000 px. A layout that extends beyond 1 000 000 px raises `LayoutError`.
+The `row_span` of all children of a grid can add up to at most 9999. Sizes go up to 10 000 px. A layout that extends
+beyond 1 000 000 px raises `LayoutError`.
 
 The work of a layout is limited too, because boxes inside boxes that wrap can be laid out thousands of times. The limit
-counts the children that boxes lay out, the tracks of grids and the calls of `measure`, not the time, so the same tree gives the same answer
-on every computer. On a PC the engine reaches it in less than a second and raises `LayoutError`. An ordinary layout of
-5000 nodes needs less than a fifth of it. The time spent inside `measure` is not limited: measuring a text of 300 words
-can take 10 ms, and a leaf is measured several times. `TextMeasurer` remembers its results, so mainly the first
-time at each width counts. Keep long texts few, or limit them in your callback.
+counts the children that boxes lay out, the tracks of grids and masonry, and the calls of `measure`, not the time, so
+the same tree gives the same answer on every computer. On a PC the engine reaches it in about a second and raises
+`LayoutError`. An ordinary layout of 5000 nodes needs less than a fifth of it. The time spent inside `measure` is not
+limited: measuring a text of 300 words can take 10 ms, and a leaf is measured several times. `TextMeasurer` remembers
+its results, so mainly the first time at each width counts. Keep long texts few, or limit them in your callback.
 
 ## Mixing with plain ODL
 

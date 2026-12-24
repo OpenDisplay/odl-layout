@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any, NamedTuple
 
@@ -11,9 +12,9 @@ from .measure import Constraints, ContentSize, MeasuredSize, MeasureLeaf
 from .schema.resources import SCHEMA
 from .schema.validation import show_value
 
-# Children that boxes lay out, where a call of `measure` counts as five and eight tracks of a grid as one. Boxes
-# inside boxes that wrap are laid out again and again, up to twice as often per level, so the size of a tree says
-# little about its work.
+# Children that boxes lay out, where a call of `measure` counts as five, and eight tracks of a grid or one
+# column in masonry as one. Boxes inside boxes that wrap are laid out again and again, up to twice as often per
+# level, so the size of a tree says little about its work.
 MAX_WORK = 3_000_000
 
 # A thousand times larger than a large display. Above this, 32-bit numbers no longer hold tenths of a pixel.
@@ -125,6 +126,9 @@ class GeometryEngine:
         available_height: float | str,
     ) -> Content:
         node_id, node = self._leaves[index]
+        for pixels in (known_width, known_height, available_width, available_height):
+            if isinstance(pixels, float) and not math.isfinite(pixels):
+                raise LayoutError(f"{node_id}: The layout extends beyond {MAX_COORDINATE} pixels")
         constraints = Constraints(
             available_width=_available(available_width),
             available_height=_available(available_height),

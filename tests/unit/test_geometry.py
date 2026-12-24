@@ -461,6 +461,17 @@ def test_a_box_that_follows_its_content_fits_a_ratio(kind, align, direction, out
     assert boxes["box"] == boxes["a"] == (0, 0, 30, 15)
 
 
+@pytest.mark.parametrize("kind", ["leaf", "flex"])
+def test_a_box_that_wraps_does_not_stretch_a_ratio(kind):
+    tree = flex("root", child_with_ratio(kind), wrap=True)
+    assert frames(tree)["a"] == (0, 0, 30, 15)
+
+
+def test_padding_wins_over_a_ratio():
+    box = {**flex("a"), "h": 5, "aspect_ratio": 4, "padding": 3}
+    assert frames(columns_of("masonry", box, columns=1))["a"] == (0, 0, 20, 6)
+
+
 # -- measuring --------------------------------------------------------------
 
 
@@ -796,7 +807,16 @@ def test_grids_inside_boxes_that_wrap_are_stopped_too(display):
     started = time.thread_time()
     with pytest.raises(LayoutError, match="needs too much work"):
         resolve(flex("root", *children))
+    # At most about one second everywhere. The rest is for slow or busy machines.
     assert time.thread_time() - started < 5
+
+
+def test_every_column_in_masonry_counts_as_work(monkeypatch):
+    # With 1000 columns a masonry box takes as long as one with hundreds of children, above all with musl.
+    monkeypatch.setattr("odl_layout.geometry_engine.MAX_WORK", 900)
+    resolve(columns_of("masonry", leaf("a"), columns=100))
+    with pytest.raises(LayoutError, match="needs too much work"):
+        resolve(columns_of("masonry", leaf("a"), columns=1000))
 
 
 def test_too_deep_too_many_and_endless_trees_are_refused():
@@ -893,6 +913,18 @@ def test_sizes_that_grow_with_every_level_are_refused():
     for level in range(30):
         tree = flex(f"box{level}", {**tree, "w": "999%", "shrink": 0})
     with pytest.raises(LayoutError, match="extends beyond 1000000 pixels"):
+        resolve(tree)
+
+
+def test_sizes_that_become_infinite_are_refused_with_the_name_of_the_leaf():
+    def grown(node, ratio):
+        return {**node, "min_w": "999%", "min_h": "999%", "aspect_ratio": ratio}
+
+    tree = grown(leaf("leaf", 5, 5), 100)
+    for level in range(20):
+        box = columns_of("masonry", tree, columns=1) if level % 3 else flex("box", tree)
+        tree = grown({**box, "id": f"box{level}"}, 0.01 if level % 2 else 100)
+    with pytest.raises(LayoutError, match="leaf: The layout extends beyond 1000000 pixels"):
         resolve(tree)
 
 

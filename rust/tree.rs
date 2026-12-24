@@ -48,7 +48,7 @@ impl Heights {
             || largest.into_raw().uses_percentage()
     }
 
-    fn without_shares(self) -> Self {
+    fn without_shares_in_limits(self) -> Self {
         let limit = |limit: LengthPercentageAuto| {
             if limit.into_raw().uses_percentage() {
                 auto()
@@ -57,12 +57,15 @@ impl Heights {
             }
         };
         let Self(height, smallest, largest) = self;
-        let height = if height.into_raw().uses_percentage() {
-            auto()
-        } else {
-            height
-        };
         Self(height, limit(smallest), limit(largest))
+    }
+
+    fn without_shares(self) -> Self {
+        let mut heights = self.without_shares_in_limits();
+        if heights.0.into_raw().uses_percentage() {
+            heights.0 = auto();
+        }
+        heights
     }
 }
 
@@ -253,10 +256,15 @@ impl<'a> Tree<'a> {
         }
         // A share of a height that follows from the content is automatic, also once that height is known.
         // In a grid it is a share of the cells instead.
-        let shares = if input.known_dimensions_are_definite.height || display == Display::Grid {
+        let is_definite = input.known_dimensions_are_definite.height;
+        let is_known = self.inner_size(id, &input).height.is_some();
+        let shares = if display == Display::Grid || (is_definite && is_known) {
             Vec::new()
+        } else if is_definite {
+            // Taffy lets the heights themselves follow the content, but not their limits.
+            self.replace_heights(id, Heights::without_shares_in_limits)
         } else {
-            self.remove_shares(id)
+            self.replace_heights(id, Heights::without_shares)
         };
 
         // A column wraps at the height that its parent gave it, also if that follows from the content.
@@ -289,13 +297,17 @@ impl<'a> Tree<'a> {
         (style.min_size, style.max_size)
     }
 
-    /// Make the heights of the children that are shares automatic, and return what they were.
-    fn remove_shares(&mut self, id: NodeId) -> Vec<(NodeId, Heights)> {
+    /// Change the heights of the children that use shares, and return what they were.
+    fn replace_heights(
+        &mut self,
+        id: NodeId,
+        replace: fn(Heights) -> Heights,
+    ) -> Vec<(NodeId, Heights)> {
         let children = self.node(id).children_with_share.clone();
         let remove = |child| {
             let style = &mut self.node_mut(child).style;
             let heights = heights(style);
-            set_heights(style, heights.without_shares());
+            set_heights(style, replace(heights));
             (child, heights)
         };
         children.into_iter().map(remove).collect()
@@ -514,7 +526,8 @@ impl LayoutPartialTree for Tree<'_> {
                 input.known_dimensions_are_definite.height |=
                     tree.node(id).direction == Some(FlexDirection::Row);
             }
-            if tree.child_count(id) == 0 {
+            // A grid needs room for its gaps even without children.
+            if tree.child_count(id) == 0 && tree.node(id).style.display == Display::Flex {
                 tree.compute_leaf(id, input)
             } else {
                 tree.compute_box(id, input)

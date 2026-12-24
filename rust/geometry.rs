@@ -62,7 +62,8 @@ pub struct StyledNode {
     row_span: u16,
 }
 
-/// Columns and rows of a grid that take as long as one child, and the same for its cells.
+/// Columns and rows of a grid that take as long as one child, and the same for its cells. A column in
+/// masonry takes as long as a child by itself, at least with the slow memory allocator of musl.
 const TRACKS_PER_WORK: usize = 8;
 const CELLS_PER_WORK: usize = 256;
 
@@ -216,13 +217,16 @@ impl Task {
         }
         let work = |(index, node): (usize, &StyledNode)| {
             let columns = node.columns.as_ref().map_or(0, Tracks::count);
-            let rows = match node.display.as_str() {
-                "grid" => rows[index].max(node.rows.as_ref().map_or(0, Tracks::count)),
+            let work_of_tracks = match node.display.as_str() {
+                "grid" => {
+                    let rows = rows[index].max(node.rows.as_ref().map_or(0, Tracks::count));
+                    (columns + rows) / TRACKS_PER_WORK + columns * rows / CELLS_PER_WORK
+                }
+                // Every child looks for the shortest of all columns.
+                "masonry" => columns + columns * children[index] / CELLS_PER_WORK,
                 _ => 0,
             };
-            1 + children[index]
-                + (columns + rows) / TRACKS_PER_WORK
-                + columns * rows / CELLS_PER_WORK
+            1 + children[index] + work_of_tracks
         };
         self.nodes.iter().enumerate().map(work).collect()
     }
