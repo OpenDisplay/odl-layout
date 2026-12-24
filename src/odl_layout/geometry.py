@@ -16,6 +16,7 @@ from .engine import CONTAINERS
 from .errors import LayoutError
 from .geometry_engine import Edges, GeometryEngine, Leaf, StyledNode, padding_sides, styled_node
 from .measure import MeasureLeaf
+from .report import OverflowCode
 from .schema.resources import SCHEMA
 from .schema.validation import validate_child, validate_container
 from .units import Box
@@ -40,18 +41,6 @@ _CHILD_PROPERTIES = frozenset(
 # Two routes to the same edge can differ in the last digits. Moving the rounding threshold from exactly
 # half a pixel to where no division of a display ends up makes them round alike.
 _HALF_PIXEL = 0.5 + 1 / 256
-
-
-class OverflowCode(StrEnum):
-    """What hangs out of what."""
-
-    CHILDREN = "children"
-    """The children of a box need more than its space inside the padding."""
-    CONTENT = "content"
-    """The content of a leaf, as measured in its final frame, is larger than that frame. If ``measure`` says what is
-    drawn of it, only that counts."""
-    ROOT = "root"
-    """The top-level box is larger than the size passed to :func:`resolve_layout`."""
 
 
 class UnplacedReason(StrEnum):

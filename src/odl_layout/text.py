@@ -23,7 +23,7 @@ from odl_renderer.coordinates import coerce_number
 from PIL import ImageFont
 
 from .errors import LayoutError
-from .ink import text_ink, union
+from .ink import lines_ink
 from .measure import Constraints, ContentSize, MeasuredSize
 from .units import coerce_bool
 
@@ -360,11 +360,8 @@ class TextMeasurer:
             spare: int = metrics.width - right - stroke_width
             return stroke_width + (spare // 2 if align == "center" else spare)
 
-        lines = (
-            text_ink(font, line, start(line), metrics.baseline + index * pitch, anchor="ls", stroke_width=stroke_width)
-            for index, line in enumerate(metrics.lines)
-        )
-        ink = union([line for line in lines if line is not None])
+        lines = ((line, start(line), metrics.baseline + index * pitch) for index, line in enumerate(metrics.lines))
+        ink = lines_ink(font, lines, anchor="ls", stroke_width=stroke_width)
         return (0, 0) if ink is None else (max(0, ink.x1), max(0, ink.y1))
 
     def _metrics(self, settings: _Settings) -> TextMetrics:

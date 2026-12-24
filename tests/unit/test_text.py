@@ -24,7 +24,7 @@ from odl_layout import (
     layout_report,
     text,
 )
-from odl_layout.ink import text_ink
+from odl_layout.ink import lines_ink
 
 from ..conftest import needs_exact_layout
 
@@ -98,11 +98,12 @@ def test_text_that_is_too_large_says_how_far_it_is_drawn(measurer, extra):
 def test_drawn_pixels_are_remembered(measurer, monkeypatch):
     searched = []
 
-    def spy(font, line, x, y, **options):
-        searched.append(line)
-        return text_ink(font, line, x, y, **options)
+    def spy(font, lines, **options):
+        lines = list(lines)
+        searched.extend(line for line, _, _ in lines)
+        return lines_ink(font, lines, **options)
 
-    monkeypatch.setattr(text, "text_ink", spy)
+    monkeypatch.setattr(text, "lines_ink", spy)
 
     def measure(align):
         return measurer.measure(label("ABC yg AB", max_width=60, align=align), Constraints(available_height=5)).drawn
