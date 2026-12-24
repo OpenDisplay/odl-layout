@@ -21,7 +21,7 @@ The [engine backlog](LAYOUT_BACKLOG.md) is outside the initial release.
       Include a diagnostic code and axis. Report available, required and excess
       pixels when measurable. Leave unknown measurements absent. Keep existing
       report types and legacy placement behavior compatible.
-- [ ] **Schema.** Define the [layout properties](#layout-properties) in YAML and generate
+- [x] **Schema.** Define the [layout properties](#layout-properties) in YAML and generate
       JSON Schema. Test valid and invalid examples and check for stale generated output.
 - [ ] **Geometry.** Implement the [public API](#public-geometry-api), binding and layout
       properties below. Resolve nested frames before drawing. Return positions and
@@ -71,7 +71,8 @@ and raw CSS private. The caller provides measured leaves. The binding does no da
 
 ## Layout properties
 
-Keep reusable property definitions in YAML under `schema/`. Define types, allowed values,
+Keep reusable property definitions in YAML in the package, in
+[`src/odl_layout/schema/layout.yml`](src/odl_layout/schema/layout.yml). Define types, allowed values,
 units, ranges, defaults, required fields, applicable modes and container or child roles.
 Use the same definitions for Python validation and generated JSON Schema for external
 tools. Version the layout schema independently of the Python package. Declare its
@@ -79,7 +80,7 @@ version once in YAML and carry it into the generated schema. Keep dashboard and
 editor policies in consumers.
 
 Ship both the YAML definitions and generated JSON Schema as package resources in
-the wheel. Document how consumers read them offline. In CI, regenerate
+the wheel. The [README](README.md#layout-schema) describes how consumers read them offline. In CI, regenerate
 the schema and reject stale output. Install the wheel in a clean environment outside
 the source checkout. Verify both resources are readable
 and match the source definitions and schema version.
@@ -101,6 +102,19 @@ Support fixed, percentage and automatic sizes, minimum and maximum constraints, 
 ratio, padding and gaps. Default gaps to zero. A row or column gap overrides the shared
 gap on that axis. Reject unsupported properties and arithmetic in dimensions with a
 field-specific error. Do not evaluate templates.
+
+Size every fractional track as `minmax(0, Nfr)`, so it keeps its share whatever its content
+and wide content overflows and is reported. A count is the same as that many `1fr` tracks.
+Sizes include padding. Resolve percentages against the inner size of the parent in Flexbox, the
+grid area in Grid, and the column width and inner height of the parent in Masonry. For a
+top-level `box`, use the width and height passed to `resolve_layout()`, which an automatic
+size also fills. Limit a `span` wider than the Grid to its number of columns.
+
+An aspect ratio takes precedence over filling. When one size is set, derive the other. When both are
+automatic, use the side that would fill, or the width if both or neither would. A top-level `box`
+with `aspect_ratio: 2` in 400 × 400 px is therefore 400 × 200 px. In Flexbox, Taffy 0.17.0 stretches
+a child with one set size regardless of its ratio, so do not stretch such a child. The descriptions
+in `layout.yml` state each rule in full.
 
 For three equal columns in 400 px with two 8 px gaps, each column gets 128 px.
 The following fragment describes the layout options on a `box`.

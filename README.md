@@ -516,6 +516,42 @@ elements = await hass.async_add_executor_job(layout, payload, width, height, fon
 image = await generate_image(width=width, height=height, elements=elements, font_dirs=font_dirs)
 ```
 
+## Layout schema
+
+The properties of the planned [`box` container](LAYOUT.md) are defined in
+[`layout.yml`](src/odl_layout/schema/layout.yml). A JSON Schema (draft 2020-12) is generated from it. Both files ship
+in the package, so tools can read them offline. `layout()` does not accept `box` yet.
+
+```python
+from odl_layout.schema import definitions_yaml, json_schema, schema_version, validate_child, validate_container
+
+schema_version()  # "1.0", independent of the package version
+json_schema()  # the JSON Schema as a dict
+definitions_yaml()  # the text of layout.yml
+
+validate_container({"display": "grid", "columns": ["1fr", "1fr", "1fr"], "gap": 8})
+validate_child({"span": 2}, parent="grid")
+validate_container({"display": "flex", "grow": 1}, parent="flex")  # a box inside a box
+validate_child({"w": "50% - 8"}, parent="flex")  # raises LayoutError, naming the field
+```
+
+The validators take only layout properties, without fields such as `type`, `id` or `children`, and do not evaluate
+templates. The JSON Schema is read once, when `odl_layout.schema` is imported, so validating does no file access. Import
+the module outside an event loop. `definitions_yaml()` reads its file on each call.
+
+In the JSON Schema, `x-version` holds the version and `x-kind` tells the entries of `$defs` apart:
+
+| `x-kind`   | Entry                          | Annotations                                                            |
+|------------|--------------------------------|------------------------------------------------------------------------|
+| `value`    | A kind of value, e.g. `pixels` | `x-unit`: `px`, `%` or `fr`                                            |
+| `property` | A property, e.g. `row_gap`     | `x-roles`: `container`, `child`; `x-modes`: `display` of the box, or of the parent for a child; `x-fallback`: property that applies when this one is left out, for a child the parent's |
+| `node`     | All properties of one node     | `x-display`: its own mode; `x-parent`: mode of the box it is in        |
+
+Use the node `<mode>_container` for a top-level box, `<mode>_child` for an element in a box and
+`<mode>_container_in_<mode>` for a nested box, where a mode is `flex`, `grid` or `masonry`. Nodes have
+`additionalProperties: false`. To add fields of your own, copy a node's `properties` and `required` into your schema,
+because combining it through `allOf` rejects them. Strict validators may need the `x-` annotations declared.
+
 ## Development
 
 ```bash
@@ -523,6 +559,7 @@ uv sync --all-extras
 uv run pytest
 uv run prek run --all-files                 # ruff, ruff-format, mypy
 uv run python scripts/generate_screenshots.py
+uv run python scripts/generate_schema.py    # after editing src/odl_layout/schema/layout.yml
 ```
 
 Screenshots are rendered from the YAML examples in this README and from
