@@ -22,7 +22,7 @@ from odl_renderer.elements import text as text_element
 from odl_renderer.measure import line_pitch
 
 from .errors import LayoutError
-from .ink import icon_ink, text_ink, union
+from .ink import icon_ink, lines_ink, union
 from .text import TextFit, TextMeasurer
 from .units import Box, Scale, coerce_bool, resolve_length
 
@@ -172,11 +172,8 @@ class Leaves:
             pitch = line_pitch(font, int(coerce_number(element.get("spacing", 5), 5)), stroke_width)
         texts = leaf.metrics.lines if leaf.metrics else self._multiline_lines(element)
         # Alignment moves only lines that are shorter than the widest one, so all of them can start at the left.
-        lines = (
-            text_ink(font, line, x, y + index * pitch, anchor=anchor, stroke_width=stroke_width)
-            for index, line in enumerate(texts)
-        )
-        return union([line for line in lines if line is not None])
+        lines = ((line, x, y + index * pitch) for index, line in enumerate(texts))
+        return lines_ink(font, lines, anchor=anchor, stroke_width=stroke_width)
 
     def _drawn_parts(self, element: dict[str, Any]) -> Box | None:
         """Return what a text with colors covers. The renderer puts the ink of every part at the top of its line."""
@@ -189,13 +186,11 @@ class Leaves:
             lines = text_element.split_segments_by_newlines(text_element.parse_colored_text(str(element["value"])))
             spacing = int(coerce_number(element.get("spacing", 5), 5))
             tops, _ = text_element.calculate_multiline_positions(lines, font, spacing)
-        found = []
+        drawn = []
         for parts, top in zip(lines, tops):
             text_element.calculate_segment_positions(parts, font, element["x"], element.get("align", "left"), "la")
-            for part in parts:
-                y = element["y"] + top
-                found.append(text_ink(font, part.text, part.start_x, y, anchor="lt", stroke_width=stroke_width))
-        return union([part for part in found if part is not None])
+            drawn += [(part.text, part.start_x, element["y"] + top) for part in parts]
+        return lines_ink(font, drawn, anchor="lt", stroke_width=stroke_width)
 
     def _drawn_icons(self, element: dict[str, Any]) -> Box | None:
         size, spacing, _ = self._icon_sequence_metrics(element)

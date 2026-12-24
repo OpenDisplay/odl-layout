@@ -23,6 +23,7 @@ from odl_renderer.coordinates import coerce_number
 from PIL import ImageFont
 
 from .errors import LayoutError
+from .ink import lines_ink
 from .measure import Constraints, ContentSize, MeasuredSize
 from .units import coerce_bool
 
@@ -228,6 +229,9 @@ class TextMeasurer:
         The text wraps at the known or available width. Its min-content width is the longest word, or what
         is left of it with ``truncate``. A height never changes the text.
 
+        Text that is larger than its space also gets :attr:`MeasuredSize.drawn`, because the letters of the last
+        line often end well above its bottom.
+
         Raises:
             LayoutError: If the element is invalid or the installed renderer has no ``exact_layout``.
             ValueError: If the font cannot be loaded, or not at this size.
@@ -240,10 +244,16 @@ class TextMeasurer:
             limit = None
         else:
             limit = _whole(available)
-        metrics = self._metrics(settings.limited(limit))
+        settings = settings.limited(limit)
+        metrics = self._metrics(settings)
+        height = constraints.available_height if constraints.height is None else constraints.height
         return MeasuredSize(
             max(0, metrics.width if constraints.width is None else constraints.width),
             max(0, metrics.height if constraints.height is None else constraints.height),
+            # Finding the drawn pixels is slow, and text that fits needs none.
+            None
+            if _fits(metrics.width, available) and _fits(metrics.height, height)
+            else self._reach(settings, metrics, _line_align(leaf)),
         )
 
     def fit(
@@ -319,6 +329,40 @@ class TextMeasurer:
         if settings.truncate:
             narrowest = min(narrowest, self._metrics(settings.uncut()).width)
         return int(narrowest)
+
+    def _reach(self, settings: _Settings, metrics: TextMetrics, align: str) -> tuple[int, int]:
+        """Return how far the drawn pixels reach from the top left corner of the text."""
+        path = self._font_paths[settings.font]
+        version = _file_version(path)
+        key = (path, version, settings, align)
+        ink = None if version is None else self._cache.get(key)
+        if ink is None:
+            font = self._load_font(settings)
+            width, height = self._drawn_reach(settings, metrics, align, font)
+            ink = TextMetrics(width, height, lines=())  # the cache holds metrics
+            if version is not None and _path(font) == path:
+                self._cache.put(key, ink)
+        return ink.width, ink.height
+
+    @staticmethod
+    def _drawn_reach(
+        settings: _Settings, metrics: TextMetrics, align: str, font: ImageFont.FreeTypeFont
+    ) -> tuple[int, int]:
+        stroke_width = settings.stroke_width
+        pitch = settings.offset_y
+        if pitch is None:
+            pitch = line_pitch(font, settings.spacing, stroke_width)
+
+        def start(line: str) -> int:
+            if align == "left":
+                return stroke_width
+            right = int(font.getbbox(line, mode="1", stroke_width=stroke_width, anchor="ls")[2]) if line else 0
+            spare: int = metrics.width - right - stroke_width
+            return stroke_width + (spare // 2 if align == "center" else spare)
+
+        lines = ((line, start(line), metrics.baseline + index * pitch) for index, line in enumerate(metrics.lines))
+        ink = lines_ink(font, lines, anchor="ls", stroke_width=stroke_width)
+        return (0, 0) if ink is None else (max(0, ink.x1), max(0, ink.y1))
 
     def _metrics(self, settings: _Settings) -> TextMetrics:
         path = self._font_paths.get(settings.font)
@@ -418,6 +462,10 @@ def _deep_size(value: Any) -> int:
     return size
 
 
+def _fits(size: int, space: float | ContentSize) -> bool:
+    return isinstance(space, ContentSize) or size <= _whole(space)
+
+
 def _whole(pixels: float) -> int:
     """Whole pixels within ``pixels``, forgiving rounding errors.
 
@@ -426,6 +474,14 @@ def _whole(pixels: float) -> int:
     if not math.isfinite(pixels):
         raise LayoutError(f"Available space must be finite, got {pixels!r}")
     return max(0, math.floor(pixels + _ROUNDING_TOLERANCE))
+
+
+def _line_align(element: dict[str, Any]) -> str:
+    """Where the renderer puts lines that are narrower than the text. A ``multiline`` follows its anchor."""
+    if element["type"] == "multiline":
+        return {"m": "center", "r": "right"}.get(str(element.get("anchor") or "")[:1], "left")
+    align = element.get("align")
+    return align if align in ("center", "right") else "left"
 
 
 def _delimiter(element: dict[str, Any]) -> str:

@@ -44,6 +44,10 @@ class MeasuredSize:
 
     width: float
     height: float
+    drawn: tuple[float, float] | None = None
+    """How far the drawn pixels reach to the right and down from the top left corner of the content. Letters reach
+    less far than their line. This decides only what ``resolve_layout()`` reports as overflow, never a position.
+    Without it, everything inside ``width`` and ``height`` counts as drawn."""
 
 
 MeasureLeaf = Callable[[dict[str, Any], Constraints], MeasuredSize]

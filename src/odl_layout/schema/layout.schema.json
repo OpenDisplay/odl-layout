@@ -299,7 +299,7 @@
         "grid",
         "masonry"
       ],
-      "description": "Width, including padding. A percentage refers to the inner width of the parent box in flex, to the cells the child covers in grid, to its column in masonry, and to the width passed to `resolve_layout()` for a top-level box. With `auto`, the width follows the content in a flex row, fills a flex column when aligned with `stretch` and follows the content otherwise, fills the cells in grid and the column in masonry. A top-level box fills the width passed to `resolve_layout()`. A box is never narrower than its padding.",
+      "description": "Width, including padding. A percentage refers to the inner width of the parent box in flex, to the cells the child covers in grid, to its column in masonry, and to the width passed to `resolve_layout()` for a top-level box. With `auto`, the width follows the content in a flex row, fills a flex column when aligned with `stretch` and follows the content otherwise, fills the cells in grid and the column in masonry. A top-level box fills the width passed to `resolve_layout()`. A box is never narrower than its padding, unless its `min_w` is a percentage.",
       "anyOf": [
         {
           "$ref": "#/$defs/pixels"
@@ -324,7 +324,7 @@
         "grid",
         "masonry"
       ],
-      "description": "Height, including padding. A percentage refers to the inner height of the parent box in flex and masonry, to the cells the child covers in grid, and to the height passed to `resolve_layout()` for a top-level box. In flex and masonry it acts as `auto` if the height of the parent follows its content. With `auto`, the height follows the content in a flex column and in masonry, fills the line of a flex row when aligned with `stretch` and follows the content otherwise, and fills the cells in grid. A top-level box fills the height passed to `resolve_layout()`. A box is never shorter than its padding.",
+      "description": "Height, including padding. A percentage refers to the inner height of the parent box in flex and masonry, to the cells the child covers in grid, and to the height passed to `resolve_layout()` for a top-level box. In flex and masonry it acts as `auto` if the height of the parent follows its content. With `auto`, the height follows the content in a flex column and in masonry, fills the line of a flex row when aligned with `stretch` and follows the content otherwise, and fills the cells in grid. A top-level box fills the height passed to `resolve_layout()`. A box is never shorter than its padding, unless its `min_h` is a percentage.",
       "anyOf": [
         {
           "$ref": "#/$defs/pixels"

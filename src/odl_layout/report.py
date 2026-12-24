@@ -34,9 +34,10 @@ class OverflowCode(StrEnum):
     CHILDREN = "children"
     """The children of a container need more than its space inside the padding."""
     CONTENT = "content"
-    """The content of a leaf, such as a text, is larger than its frame."""
+    """What is drawn of a leaf, such as a text, is larger than its frame. For :func:`odl_layout.resolve_layout` that is
+    what ``measure`` returns for the final frame."""
     ROOT = "root"
-    """The top-level box is larger than the requested size. :func:`odl_layout.layout_report` never gives this."""
+    """The top-level box is larger than the size passed to :func:`odl_layout.resolve_layout`. Only that gives this."""
 
 
 @dataclass(frozen=True)

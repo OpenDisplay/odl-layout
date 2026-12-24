@@ -97,7 +97,7 @@ def _not_allowed(name: Any, mode: str | None) -> str:
         if mode is None:
             return f"{name} is only allowed on a box"
         return f"{name} is not allowed with display: {mode}, only with display: {_join(own)}"
-    message = f"Unknown layout property: {_show(name)}"
+    message = f"Unknown layout property: {show_value(name)}"
     if isinstance(name, str) and len(name) <= 30:
         known = [key for key, definition in _DEFINITIONS.items() if definition["x-kind"] == "property"]
         if matches := get_close_matches(name.lower(), known, n=1, cutoff=0.7):
@@ -114,7 +114,7 @@ def _check_value(name: str, value: Any, schema: dict[str, Any]) -> None:
             if kind["type"] == "array" and _has_valid_length(value, kind):
                 for index, item in enumerate(value):
                     _check_value(f"{name}[{index}]", item, kind["items"])
-    message = f"{name} must be {_join([_describe(kind) for kind in kinds])}, got {_show(value)}"
+    message = f"{name} must be {_join([_describe(kind) for kind in kinds])}, got {show_value(value)}"
     if isinstance(value, str) and _is_arithmetic(value):
         message += " (arithmetic is not supported)"
     raise LayoutError(message)
@@ -168,7 +168,7 @@ def _describe(schema: dict[str, Any]) -> str:
     return str(schema["description"])
 
 
-def _show(value: Any) -> str:
+def show_value(value: Any) -> str:
     """Return a short text for a value of any size."""
     if isinstance(value, list):
         return f"a list of {len(value)}"

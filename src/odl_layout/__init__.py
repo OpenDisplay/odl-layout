@@ -9,6 +9,7 @@ from typing import Any
 
 from .engine import CONTAINERS, Engine
 from .errors import LayoutError
+from .geometry import GeometryOverflow, LayoutGeometry, UnplacedNode, UnplacedReason, resolve_layout
 from .measure import Constraints, ContentSize, MeasuredSize, MeasureLeaf
 from .report import FrameOverflow, LayoutReport, Overflow, OverflowCode
 from .text import TextCache, TextFit, TextMeasurer, TextOverflow
@@ -22,7 +23,9 @@ __all__ = [
     "Constraints",
     "ContentSize",
     "FrameOverflow",
+    "GeometryOverflow",
     "LayoutError",
+    "LayoutGeometry",
     "LayoutReport",
     "MeasureLeaf",
     "MeasuredSize",
@@ -33,8 +36,11 @@ __all__ = [
     "TextFit",
     "TextMeasurer",
     "TextOverflow",
+    "UnplacedNode",
+    "UnplacedReason",
     "layout",
     "layout_report",
+    "resolve_layout",
 ]
 
 

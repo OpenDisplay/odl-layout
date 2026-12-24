@@ -1,5 +1,6 @@
 """Measuring and fitting text with the renderer's ``exact_layout``."""
 
+import asyncio
 import os
 import shutil
 import struct
@@ -8,8 +9,8 @@ from pathlib import Path
 
 import odl_renderer
 import pytest
-from odl_renderer import FontManager, measure_text
-from PIL import ImageFont
+from odl_renderer import FontManager, generate_image, measure_text
+from PIL import ImageChops, ImageFont
 
 from odl_layout import (
     Constraints,
@@ -23,6 +24,7 @@ from odl_layout import (
     layout_report,
     text,
 )
+from odl_layout.ink import lines_ink
 
 from ..conftest import needs_exact_layout
 
@@ -56,6 +58,71 @@ def drawn(element, size=None):
 
 
 # -- measure ------------------------------------------------------------------
+
+
+def ink_reach(element, width):
+    """How far the renderer really paints to the right and down."""
+    drawing = {**element, "x": 0, "y": 0, "anchor": "la", "exact_layout": True}
+    image = asyncio.run(generate_image(width, 300, [drawing], background="white"))
+    left, top, right, bottom = ImageChops.invert(image.convert("L")).getbbox()
+    return right, bottom
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {},
+        {"stroke_width": 2, "stroke_fill": "red"},
+        {"max_width": 60, "spacing": 9},
+        {"parse_colors": True, "value": "AB[red]C[/red] yg AB"},
+        {"type": "multiline", "delimiter": "|", "offset_y": 31, "value": "ABC|gj|A"},
+        {"font": "rbm.ttf", "size": 33},
+        {"value": "mm ABC Kitchen light on", "size": 13, "max_width": 51, "align": "right"},
+        {
+            "value": "mm ABC Kitchen light on",
+            "size": 13,
+            "max_width": 51,
+            "align": "center",
+            "stroke_width": 1,
+            "stroke_fill": "red",
+        },
+        {"value": "mm ABC Kitchen light on", "size": 13, "max_width": 51, "align": "nonsense"},
+    ],
+)
+def test_text_that_is_too_large_says_how_far_it_is_drawn(measurer, extra):
+    element = label("ABC yg AB") | extra
+    size = measurer.measure(element, Constraints(available_width=200, available_height=5))
+    assert size.drawn == ink_reach({"offset_y": 0, **element}, 400)
+
+
+def test_drawn_pixels_are_remembered(measurer, monkeypatch):
+    searched = []
+
+    def spy(font, lines, **options):
+        lines = list(lines)
+        searched.extend(line for line, _, _ in lines)
+        return lines_ink(font, lines, **options)
+
+    monkeypatch.setattr(text, "lines_ink", spy)
+
+    def measure(align):
+        return measurer.measure(label("ABC yg AB", max_width=60, align=align), Constraints(available_height=5)).drawn
+
+    drawn = {align: measure(align) for align in ("left", "right")}
+    assert searched == ["ABC", "yg AB"] * 2  # once for each alignment
+    assert {align: measure(align) for align in drawn} == drawn
+    assert len(searched) == 4
+
+
+def test_only_text_that_is_too_large_has_drawn_pixels(measurer):
+    whole = measurer.measure(label("ABC"), Constraints())
+    assert (whole.height, whole.drawn) == (28, None)
+    assert measurer.measure(label("ABC"), Constraints(available_height=28, available_width=200)).drawn is None
+    assert measurer.measure(label("ABC"), Constraints(available_height=27, available_width=200)).drawn == (
+        whole.width - 1,  # the letters end before the room that the font keeps for the C
+        21,
+    )
+    assert measurer.measure(label("  "), Constraints(height=0)).drawn == (0, 0)
 
 
 def test_measure_wraps_at_the_available_width(measurer):
@@ -101,9 +168,10 @@ def test_known_size_wins_and_zero_is_a_size(measurer):
     zero = measurer.measure(label(LONG), Constraints(width=0))
     assert zero.width == 0
     assert zero.height > unknown.height  # every word on its own line
-    assert measurer.measure(label("Hi"), Constraints(width=80, height=7.5)) == MeasuredSize(80, 7.5)
+    known = measurer.measure(label("Hi"), Constraints(width=80, height=7.5))
+    assert (known.width, known.height) == (80, 7.5)
     known_height = measurer.measure(label("Hi"), Constraints(height=0))
-    assert known_height == MeasuredSize(unknown_width(measurer, "Hi"), 0)
+    assert (known_height.width, known_height.height) == (unknown_width(measurer, "Hi"), 0)
 
 
 def unknown_width(measurer, value):
@@ -140,7 +208,7 @@ def test_multiline_is_measured_as_it_is_drawn(measurer):
     element = {"type": "multiline", "value": "a|b\nb|ccc", "delimiter": "|", "offset_y": 40, "size": 20}
     size = measurer.measure(element, Constraints(available_width=1))
     one_line = measurer.measure(label("ccc"), Constraints())
-    assert size == MeasuredSize(one_line.width, one_line.height + 2 * 40)
+    assert (size.width, size.height) == (one_line.width, one_line.height + 2 * 40)
 
 
 # -- fit ----------------------------------------------------------------------
@@ -348,6 +416,19 @@ def replace_font(tmp_path):
 
     replace("ppb.ttf")
     return replace
+
+
+def test_replaced_font_file_changes_the_drawn_pixels(tmp_path, cache, replace_font):
+    measurer = TextMeasurer([str(tmp_path)], cache=cache)
+
+    def drawn():
+        return measurer.measure(label("ABC yg", 30, font="custom"), Constraints(available_height=5)).drawn
+
+    before = drawn()
+    replace_font("rbm.ttf")
+    after = drawn()
+    assert after != before
+    assert after == TextMeasurer().measure(label("ABC yg", 30, font="rbm.ttf"), Constraints(available_height=5)).drawn
 
 
 @pytest.mark.parametrize("new_measurer", [True, False])

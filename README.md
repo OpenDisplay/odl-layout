@@ -601,6 +601,79 @@ Measurements are kept in a cache of 8 MiB that all measurers and `layout()` shar
 `cache=TextCache(max_bytes)` for a separate one. A measurer is cheap and can be used from several threads. Create one
 per render, so that it notices fonts added to a directory. A replaced font file is noticed by itself.
 
+## Automatic geometry
+
+`resolve_layout()` computes where the parts of a [`box`](LAYOUT.md) go, without drawing them. It is separate from
+`layout()`, which does not accept `box` yet. For now it supports `display: flex`. `grid`, `masonry` and `aspect_ratio`
+are refused.
+
+```python
+from odl_layout import MeasuredSize, resolve_layout
+
+tree = {
+    "type": "box",
+    "id": "card",
+    "display": "flex",
+    "direction": "column",
+    "padding": 8,
+    "gap": 4,
+    "children": [
+        {"type": "text", "id": "title", "value": "Living room"},
+        {"type": "plot", "id": "history", "grow": 1},
+    ],
+}
+
+
+def measure(leaf, constraints):
+    return MeasuredSize(90, 20) if leaf["type"] == "text" else MeasuredSize(0, 0)
+
+
+result = resolve_layout(tree, 200, 120, measure=measure)
+result.boxes["title"]  # Box(x=8, y=8, w=184, h=20)
+result.boxes["history"]  # Box(x=8, y=32, w=184, h=80)
+```
+
+- Every node needs a `type` and a unique `id`. A `box` has only `visible`, `children` and the properties of the
+  [layout schema](#layout-schema). Any other type is a leaf. It takes the schema's child properties, such as `w` or
+  `grow`, and `resolve_layout()` ignores its other fields.
+- Sizes are pixels or percentages. Size tokens such as `md` belong to `layout()`.
+- The tree is never changed, and templates in it are not evaluated.
+- An invalid tree raises `LayoutError`, naming the node and field.
+
+| `LayoutGeometry` | Notes                                                                                             |
+|------------------|---------------------------------------------------------------------------------------------------|
+| `boxes`          | `Box` of every placed node by `id`, in whole pixels from the top left corner of the request       |
+| `overflows`      | Frames that are too small: `node_id`, `code`, `axis`, `available`, `required` and `excess` pixels |
+| `unplaced`       | Nodes without a box: `node_id` and `reason`, for now always `"hidden"` because of `visible: false` |
+
+| `code`       | `node_id`         | Meaning                                                          |
+|--------------|-------------------|------------------------------------------------------------------|
+| `"children"` | A box             | Its children need more than the space inside its padding         |
+| `"content"`  | A leaf            | What it draws in its final frame is larger than the frame        |
+| `"root"`     | The top-level box | It is larger than the `width` and `height` passed                |
+
+Overflow never moves, cuts or drops a node. Positions can be negative, because centered children that do not fit hang
+out on both sides. Nodes that share an edge share its pixel, so equal children can differ by one pixel.
+
+`measure(leaf, constraints)` returns the size of a leaf. `constraints` holds the known `width` and `height`, or `None`,
+and the space per axis: pixels or a `ContentSize`. It is called several times per leaf, finally with the size of the
+frame as the available space. Return what the content needs there, and a larger size is reported as overflow. If less
+of it is visible, add `drawn=(width, height)`: how far the drawn pixels reach from the top left corner of the content.
+Then only those count as overflow. `drawn` never moves anything. [`TextMeasurer.measure`](#measuring-and-fitting-text)
+does all this for text, whose letters often end well above the bottom of their line. Exceptions in the callback reach
+the caller unchanged.
+
+`resolve_layout()` is synchronous, releases the GIL while it computes and can run in several threads, or inside its own
+callback. A layout has at most 5000 nodes and 32 levels, including those of the layouts whose callback it runs in.
+Sizes go up to 10 000 px. A layout that extends beyond 1 000 000 px raises `LayoutError`.
+
+The work of a layout is limited too, because boxes inside boxes that wrap can be laid out thousands of times. The limit
+counts the children that boxes lay out and the calls of `measure`, not the time, so the same tree gives the same answer
+on every computer. On a PC the engine reaches it in less than a second and raises `LayoutError`. An ordinary layout of
+5000 nodes needs less than a fifth of it. The time spent inside `measure` is not limited: measuring a text of 300 words
+can take 10 ms, and a leaf is measured several times. `TextMeasurer` remembers its results, so mainly the first
+time at each width counts. Keep long texts few, or limit them in your callback.
+
 ## Mixing with plain ODL
 
 Containers and hand-placed elements can share one payload:
@@ -625,9 +698,10 @@ image = await generate_image(width=width, height=height, elements=elements, font
 
 ## Layout schema
 
-The properties of the planned [`box` container](LAYOUT.md) are defined in
+The properties of the [`box` container](LAYOUT.md) are defined in
 [`layout.yml`](src/odl_layout/schema/layout.yml). A JSON Schema (draft 2020-12) is generated from it. Both files ship
-in the package, so tools can read them offline. `layout()` does not accept `box` yet.
+in the package, so tools can read them offline. `resolve_layout()` accepts the Flexbox ones, `layout()` does not accept
+`box` yet.
 
 ```python
 from odl_layout.schema import definitions_yaml, json_schema, schema_version, validate_child, validate_container

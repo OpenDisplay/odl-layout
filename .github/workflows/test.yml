@@ -38,6 +38,11 @@ jobs:
       - name: Check the generated layout schema
         run: uv run python scripts/generate_schema.py --check
 
+      - name: Run native tests
+        run: |
+          export LD_LIBRARY_PATH="$(uv run python -c 'import sysconfig; print(sysconfig.get_config_var("LIBDIR"))')"
+          uv run cargo test --locked
+
       - name: Run tests
         run: uv run pytest tests/ -v --tb=short
 
@@ -47,6 +52,46 @@ jobs:
 
       - name: Upload coverage to Codecov
         if: matrix.python-version == '3.11'
+        uses: codecov/codecov-action@v4
+        with:
+          file: ./coverage.xml
+          fail_ci_if_error: false
+
+  # The renderer on PyPI has no exact_layout yet, so the jobs above skip the tests that need it.
+  # Remove this job when pyproject.toml requires a renderer that has it (step L6.1).
+  test-unreleased-renderer:
+    name: Test Suite (unreleased renderer, Python 3.14)
+    if: github.ref_name == 'studio_v2' || github.base_ref == 'studio_v2'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v4
+
+      - name: Set up Python 3.14
+        run: uv python install 3.14
+
+      - name: Install the Rust version in rust-toolchain.toml
+        run: rustup toolchain install --no-self-update
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install dependencies with the studio_v2 branch of odl-renderer
+        run: |
+          uv sync --python 3.14 --all-extras
+          uv pip install "odl-renderer @ git+https://github.com/OpenDisplay/odl-renderer@studio_v2"
+
+      - name: Check that the tests for exact_layout will run
+        run: |
+          uv run --no-sync python -c '
+          import inspect, odl_renderer
+          assert "exact_layout" in inspect.signature(odl_renderer.measure_text).parameters'
+
+      - name: Run tests with coverage
+        run: uv run --no-sync pytest tests/ -v --tb=short --cov=src/odl_layout --cov-report=xml --cov-report=term
+
+      - name: Upload coverage to Codecov
         uses: codecov/codecov-action@v4
         with:
           file: ./coverage.xml
