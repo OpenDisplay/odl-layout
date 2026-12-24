@@ -188,12 +188,46 @@ def test_every_flex_property_has_an_effect():
         "column_gap": 3,
         "grow": 3,
         "shrink": 3,
+        "aspect_ratio": 3,
         **dict.fromkeys(["w", "h", "min_w", "min_h", "max_w", "max_h"], 3),
     }
-    assert names - changed.keys() == {"aspect_ratio"}
-    plain = geometry_engine.styled_node({}, 0)
+    assert names == changed.keys()
+    parent = {"display": "flex"}
+    plain = geometry_engine.styled_node({}, 0, parent)
     for name, value in changed.items():
-        assert geometry_engine.styled_node({name: value}, 0) != plain, name
+        assert geometry_engine.styled_node({name: value}, 0, parent) != plain, name
+
+
+# -- grid and masonry -------------------------------------------------------
+
+
+def columns_of(display, *children, **properties):
+    return {"type": "box", "id": "root", "display": display, **properties, "children": list(children)}
+
+
+def test_grid_shares_columns_and_rows():
+    children = [leaf(name) for name in "abcd"]
+    assert frames(columns_of("grid", *children, columns=3, rows=2, gap=8)) == {
+        "root": (0, 0, 400, 300),
+        "a": (0, 0, 128, 146),
+        "b": (136, 0, 128, 146),
+        "c": (272, 0, 128, 146),
+        "d": (0, 154, 128, 146),
+    }
+
+
+def test_masonry_stacks_into_the_shortest_column():
+    children = [leaf(name, 0, height) for name, height in zip("abcd", (50, 20, 30, 10))]
+    result = frames(columns_of("masonry", *children, columns=3, gap=8))
+    assert result["d"] == (136, 28, 128, 10)
+
+
+def test_span_is_limited_to_the_columns():
+    tree = columns_of("grid", leaf("a", span=9), leaf("b", row_span=2), leaf("c"), columns=2, rows=3)
+    result = frames(tree)
+    assert result["a"] == (0, 0, 400, 100)
+    assert result["b"] == (0, 100, 200, 200)
+    assert result["c"] == (200, 100, 200, 100)
 
 
 # -- measuring --------------------------------------------------------------
@@ -365,8 +399,7 @@ def nested(depth):
         (flex("root", padding=math.inf), "root: padding must be"),
         (flex("root", gap=10**400), "root: gap must be"),
         # The rest of the schema follows with L3.3a.
-        ({"type": "box", "id": "root", "display": "grid", "columns": 2}, "root: display: grid is not supported yet"),
-        (flex("root", leaf("a", aspect_ratio=2)), "a: aspect_ratio is not supported yet"),
+        ({"type": "box", "id": "root", "display": "grid"}, "root: columns is required with display: grid"),
     ],
 )
 def test_invalid_trees_name_the_node_and_field(tree, message):

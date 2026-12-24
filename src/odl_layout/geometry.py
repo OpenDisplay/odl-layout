@@ -219,12 +219,8 @@ def _read_node(node: Any, parent: _Node | None) -> _Node:
 def _validate(properties: Mapping[str, Any], is_box: bool, parent_display: str | None) -> None:
     if is_box:
         validate_container(properties, parent_display)
-        if properties["display"] != "flex":
-            raise LayoutError(f"display: {properties['display']} is not supported yet")
     elif parent_display is not None:
         validate_child(properties, parent_display)
-    if "aspect_ratio" in properties:
-        raise LayoutError("aspect_ratio is not supported yet")
 
 
 def _check_size(name: str, value: Any) -> None:
@@ -264,7 +260,7 @@ def _compute(
         styled_node(
             node.properties,
             None if node.parent is None else indexes[node.parent.node_id],
-            in_column=node.parent is not None and node.parent.properties.get("direction") == "column",
+            None if node.parent is None else node.parent.properties,
             is_measured=not node.is_box,
         )
         for node in placed

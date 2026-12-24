@@ -16,11 +16,19 @@ struct Length {
     is_share: bool,
 }
 
+/// Columns or rows of a grid: a number of equal ones, or the share of each.
+#[derive(FromPyObject)]
+enum Tracks {
+    Count(u16),
+    Shares(Vec<f32>),
+}
+
 /// One node with its resolved style. `None` stands for automatic sizes and for inherited alignment.
 #[derive(FromPyObject)]
 pub struct StyledNode {
     parent: Option<usize>,
     is_measured: bool,
+    display: String,
     is_column: bool,
     wrap: bool,
     justify: String,
@@ -30,11 +38,16 @@ pub struct StyledNode {
     column_gap: f32,
     /// Top, right, bottom, left.
     padding: (f32, f32, f32, f32),
+    columns: Option<Tracks>,
+    rows: Option<Tracks>,
     size: (Option<Length>, Option<Length>),
     min_size: (Option<Length>, Option<Length>),
     max_size: (Option<Length>, Option<Length>),
+    aspect_ratio: Option<f32>,
     grow: f32,
     shrink: f32,
+    column_span: u16,
+    row_span: u16,
 }
 
 /// Unrounded edges from the origin of the root (left, top, right, bottom) and the content size of a leaf.
@@ -210,8 +223,7 @@ fn available_space(py: Python<'_>, space: AvailableSpace) -> PyResult<Bound<'_, 
 
 fn taffy_style(node: &StyledNode) -> Result<Style, String> {
     let (top, right, bottom, left) = node.padding;
-    Ok(Style {
-        display: Display::Flex,
+    let style = Style {
         flex_direction: if node.is_column {
             FlexDirection::Column
         } else {
@@ -222,9 +234,6 @@ fn taffy_style(node: &StyledNode) -> Result<Style, String> {
         } else {
             FlexWrap::NoWrap
         },
-        justify_content: justify_content(&node.justify)?,
-        align_items: alignment(&node.align)?,
-        align_self: node.align_self.as_deref().map(alignment).transpose()?,
         gap: Size {
             width: length(node.column_gap),
             height: length(node.row_gap),
@@ -238,10 +247,44 @@ fn taffy_style(node: &StyledNode) -> Result<Style, String> {
         size: dimensions(&node.size),
         min_size: dimensions(&node.min_size),
         max_size: dimensions(&node.max_size),
+        aspect_ratio: node.aspect_ratio,
+        align_self: node.align_self.as_deref().map(alignment).transpose()?,
         flex_grow: node.grow,
         flex_shrink: node.shrink,
+        grid_column: span(node.column_span),
+        grid_row: span(node.row_span),
         ..Default::default()
+    };
+    Ok(match node.display.as_str() {
+        "flex" => Style {
+            display: Display::Flex,
+            justify_content: justify_content(&node.justify)?,
+            align_items: alignment(&node.align)?,
+            ..style
+        },
+        "grid" => Style {
+            display: Display::Grid,
+            grid_template_columns: tracks(node.columns.as_ref()),
+            grid_template_rows: tracks(node.rows.as_ref()),
+            ..style
+        },
+        "masonry" => Style {
+            display: Display::GridLanes,
+            grid_template_columns: tracks(node.columns.as_ref()),
+            fit_tolerance: FitTolerance::length(0.0),
+            ..style
+        },
+        display => return Err(format!("Unknown display: {display}")),
     })
+}
+
+/// Tracks that keep their share whatever their content.
+fn tracks(tracks: Option<&Tracks>) -> Vec<GridTemplateComponent<String>> {
+    match tracks {
+        None => Vec::new(),
+        Some(Tracks::Count(count)) => vec![repeat(*count, vec![flex(1.0)])],
+        Some(Tracks::Shares(shares)) => shares.iter().map(|&share| flex(share)).collect(),
+    }
 }
 
 fn dimensions<T: FromLength + FromPercent + TaffyAuto>(
