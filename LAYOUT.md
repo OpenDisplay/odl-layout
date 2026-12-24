@@ -7,8 +7,8 @@ The [engine backlog](LAYOUT_BACKLOG.md) is outside the initial release.
 
 ## Engine work
 
-- [ ] **Packaging.** Build a small wheel and prove it loads on amd64 and aarch64.
-      Verify that importing and using existing layouts works without the native module.
+- [ ] **Packaging.** Build the binding into this package and prove its wheels load on
+      amd64 and aarch64. Verify that existing layouts keep their output.
 - [ ] **Measurement.** Use the shared `odl_renderer.measure_text()` API at the available
       width. Let the renderer handle wrapping, explicit breaks, spacing, baselines,
       line limits, truncation and existing color markup consistently with drawing.
@@ -65,9 +65,9 @@ frames and diagnostics and that existing payloads still produce identical ODL.
 
 `odl-layout` owns the public properties, measurement and diagnostics. It builds a fresh
 tree for each render. A private `GeometryEngine` adapter calls one operation in
-`odl-taffy` with a styled tree, available width and height, and a measurement callback.
-The result contains each node’s position and size. Keep Taffy types and raw CSS private.
-The caller provides measured leaves. The binding does no data fetching or drawing.
+the private extension module with a styled tree, available width and height, and a
+measurement callback. The result contains each node’s position and size. Keep Taffy types
+and raw CSS private. The caller provides measured leaves. The binding does no data fetching or drawing.
 
 ## Layout properties
 
@@ -79,9 +79,9 @@ version once in YAML and carry it into the generated schema. Keep dashboard and
 editor policies in consumers.
 
 Ship both the YAML definitions and generated JSON Schema as package resources in
-the pure Python wheel. Document how consumers read them offline. In CI, regenerate
+the wheel. Document how consumers read them offline. In CI, regenerate
 the schema and reject stale output. Install the wheel in a clean environment outside
-the source checkout without the native module. Verify both resources are readable
+the source checkout. Verify both resources are readable
 and match the source definitions and schema version.
 
 Test defaults, invalid combinations and unknown fields against both validation paths.
@@ -113,21 +113,18 @@ gap: 8
 
 ## Packaging
 
-Keep two independently versioned Python packages in this repository.
+Ship the Python code and the Rust binding as one package, `odl-layout`, with one version.
 
-- Keep the pure Python Hatchling project at the root with its existing schema, source
-  and tests. Put the Rust binding in `odl-taffy/` with its own `pyproject.toml`,
-  `Cargo.toml`, `Cargo.lock`, `src/` and `tests/`. Use PyO3 and Maturin to wrap Taffy.
-- Configure separate Release Please paths and versions. Keep `test.yml` and
-  `release.yml` for the root and add `native-test.yml` and `native-release.yml` for
-  the binding. Build and release only changed packages. Publish approved, tested
-  artifacts through PyPI trusted publishing without rebuilding them.
+- Replace Hatchling with Maturin and wrap Taffy with PyO3 as a private extension module.
+  Keep the existing Python source, tests and public API. Add `Cargo.toml` and `Cargo.lock`.
+- Keep the Release Please setup, `test.yml` and `release.yml`. Extend the workflows to
+  build and test the wheels. Publish approved, tested artifacts through PyPI trusted
+  publishing without rebuilding them.
 - Test wheel installation and import without Rust on Linux amd64 and aarch64 with
   both glibc and musl, plus Windows x64 and Apple Silicon macOS for development.
   Use the stable ABI where supported.
-- **If the wheel is missing:** `odl-taffy` is loaded only when a payload contains a `box`.
-  Existing layouts keep working, and a `box` fails with a clear message. It never falls back to
-  an approximation.
+- **Platforms without a wheel:** publish a source distribution. Installing it needs Rust.
+  There is no Python-only build and no approximate fallback.
 
 ## Testing
 
