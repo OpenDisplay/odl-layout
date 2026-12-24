@@ -142,12 +142,19 @@ Ship the Python code and the Rust binding as one package, `odl-layout`, with one
   Keep the existing Python source, tests and public API. Add `Cargo.toml` and `Cargo.lock`.
 - Keep the Release Please setup, `test.yml` and `release.yml`. Extend the workflows to
   build and test the wheels. Publish approved, tested artifacts through PyPI trusted
-  publishing without rebuilding them.
+  publishing without rebuilding them. A candidate needs every wheel and the source
+  distribution. See [Releasing](README.md#releasing).
 - Test wheel installation and import without Rust on Linux amd64 and aarch64 with
   both glibc and musl, plus Windows x64 and Apple Silicon macOS for development.
   Use the stable ABI where supported.
 - **Platforms without a wheel:** publish a source distribution. Installing it needs Rust.
-  There is no Python-only build and no approximate fallback.
+  There is no Python-only build and no approximate fallback. Without Rust the installation
+  fails at once. It never downloads a toolchain.
+- **Third-party notices:** pin the Rust version. List the parts of its standard library and
+  the unwinder in the musl wheels. The wheel tests compare each wheel with the notices.
+- **One binary:** a wheel contains no library besides the module. On musl the module links
+  LLVM's libunwind statically instead of using GCC's library. A panic must always arrive
+  as a Python exception. Never use `panic = "abort"`, which would end Home Assistant.
 
 ## Testing
 

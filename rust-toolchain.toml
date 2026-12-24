@@ -1,0 +1,6 @@
+# The released wheels contain this toolchain's standard library, and THIRD_PARTY_NOTICES.txt lists
+# its parts. After changing the version, run: uv run python scripts/generate_notices.py
+[toolchain]
+channel = "1.100.1"
+profile = "minimal"
+components = ["rustfmt", "clippy", "rust-src"]

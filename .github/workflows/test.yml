@@ -5,6 +5,7 @@ on:
     branches: [main, studio_v2]
   pull_request:
   workflow_dispatch:
+  workflow_call:  # From candidate.yml, which releases the dist-* artifacts of this workflow
 
 permissions:
   contents: read
@@ -26,7 +27,8 @@ jobs:
       - name: Set up Python ${{ matrix.python-version }}
         run: uv python install ${{ matrix.python-version }}
 
-      - uses: dtolnay/rust-toolchain@stable
+      - name: Install the Rust version in rust-toolchain.toml
+        run: rustup toolchain install --no-self-update
 
       - uses: Swatinem/rust-cache@v2
 
@@ -64,16 +66,20 @@ jobs:
       matrix:
         include:
           - name: manylinux-x86_64
+            container: quay.io/pypa/manylinux2014_x86_64@sha256:f3ba30ce0e39cd5ace96fe94e47cb9c4218e99eb1bb51610ae7a13554759d6cd
             os: ubuntu-latest
             target: x86_64
           - name: manylinux-aarch64
+            container: quay.io/pypa/manylinux2014_aarch64@sha256:9ca301a3e225feaec0fb59af402586a512dbf89d1c0db74984a7c9b60d20d1a0
             os: ubuntu-24.04-arm
             target: aarch64
           - name: musllinux-x86_64
+            container: ghcr.io/rust-cross/rust-musl-cross@sha256:3f1010eb48311dfde5d51f011163451940af34bd317355c4a8652ce6b4b61051
             os: ubuntu-latest
             target: x86_64
             manylinux: musllinux_1_2
           - name: musllinux-aarch64
+            container: ghcr.io/rust-cross/rust-musl-cross@sha256:02e790506c5f15a533bc05b3af8719b16a8a2314480f6f0fdc0166432035d9b4
             os: ubuntu-24.04-arm
             target: aarch64
             manylinux: musllinux_1_2
@@ -86,15 +92,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: PyO3/maturin-action@v1
+      # The action, Maturin and the images make the published files, so all of them are pinned. The
+      # images are the ones the action used by default on 2026-12-24. Inside them, it installs the Rust
+      # version in rust-toolchain.toml.
+      - uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b  # v1.51.0
         with:
+          maturin-version: v1.17.0
+          container: ${{ matrix.container }}
           target: ${{ matrix.target }}
           manylinux: ${{ matrix.manylinux || 'auto' }}
           args: --release --locked --out dist
 
       - uses: actions/upload-artifact@v4
         with:
-          name: wheel-${{ matrix.name }}
+          name: dist-${{ matrix.name }}
           path: dist/*.whl
           if-no-files-found: error
 
@@ -125,7 +136,7 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          name: wheel-${{ matrix.platform.name }}
+          name: dist-${{ matrix.platform.name }}
           path: dist
 
       - name: Check in a clean container
@@ -172,7 +183,8 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@v4
 
-      - uses: dtolnay/rust-toolchain@stable
+      - name: Install the Rust version in rust-toolchain.toml
+        run: rustup toolchain install --no-self-update
 
       - name: Build sdist
         run: uv build --sdist
@@ -186,6 +198,6 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: sdist
+          name: dist-sdist
           path: dist/*.tar.gz
           if-no-files-found: error
