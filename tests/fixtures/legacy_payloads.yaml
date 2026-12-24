@@ -1,0 +1,50 @@
+# Payloads whose output must never change. legacy_output.json holds what odl-layout 0.1.2 returned for them.
+# See tests/unit/test_legacy_output.py.
+text:
+  - type: column
+    padding: 10
+    gap: 4
+    children:
+      - {type: text, id: digits, value: "11:11"}
+      - {type: text, value: 21.5, size: xl, align: right}
+      - {type: text, value: "Übermäßig langer Text, der in mehrere Zeilen umbricht und Å und é enthält"}
+      - {type: text, value: "explicit\nbreaks are removed when the text has to wrap to the width of its column"}
+      - {type: text, value: "two\nlines", spacing: 12, stroke_width: 2}
+      - {type: text, value: "one two three four five six seven eight nine ten", max_width: "20%", clamp: 2}
+      - {type: text, value: "cut to a single line because it is far too long for this column", truncate: true, size: 40}
+      - {type: text, value: "[red]colored[/red] text is measured without wrapping", parse_colors: true, align: center}
+      - {type: text, value: "options of another mode", exact_layout: false, max_lines: 1, max_width: 120}
+      - {type: multiline, value: "a|bb|ccc", delimiter: "|", offset_y: 22, id: lines}
+row:
+  - type: row
+    x: 5
+    y: 5
+    w: 300
+    h: auto
+    gap: sm
+    border: black
+    children:
+      - {type: text, id: name, value: "A long label that shrinks in its row", size: 20}
+      - {type: text, id: reading, value: "1234.5 kWh", size: 28, font: rbm}
+      - {type: icon, value: home}
+  - {type: text, value: below, x: 5, max_width: 80}
+list:
+  - type: list
+    max_cols: 2
+    h: 70
+    overflow_counter: true
+    items:
+      - {type: text, value: "first"}
+      - {type: text, value: "second item with a label that wraps in a narrow column"}
+      - {type: text, value: "third"}
+      - {type: text, value: "fourth"}
+      - {type: text, value: "fifth"}
+      - {type: text, value: "sixth"}
+      - {type: text, value: "seventh"}
+too_small:
+  - type: column
+    h: 30
+    id: column
+    children:
+      - {type: text, value: "does not fit", size: 20}
+      - {type: text, value: "neither", size: 20}

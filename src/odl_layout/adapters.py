@@ -19,6 +19,7 @@ from odl_renderer import FontManager, TextMetrics, measure_text
 from odl_renderer.coordinates import coerce_number
 
 from .errors import LayoutError
+from .text import TextFit, TextMeasurer
 from .units import Box, Scale, coerce_bool, resolve_length
 
 _LOGGER = logging.getLogger(__name__)
@@ -43,10 +44,11 @@ def _qr_side(data: str, boxsize: int, border: int) -> int:
 class Leaves:
     """Sizes and places renderer elements for one canvas."""
 
-    def __init__(self, canvas: Box, scale: Scale, fonts: FontManager) -> None:
+    def __init__(self, canvas: Box, scale: Scale, fonts: FontManager, texts: TextMeasurer) -> None:
         self.canvas = canvas
         self.scale = scale
         self.fonts = fonts
+        self.texts = texts
         self._handlers: dict[
             str, tuple[Callable[[dict[str, Any], int | None], Size], Callable[..., dict[str, Any]]]
         ] = {
@@ -101,6 +103,33 @@ class Leaves:
 
     # -- text ---------------------------------------------------------------
 
+    def _exact_text(self, element: dict[str, Any], max_w: int | None) -> TextFit:
+        """Measure an element with ``exact_layout``, for which measuring and drawing agree."""
+        resolved = {**element, "size": self._text_px(element.get("size"), "md")}
+        if element.get("max_width") is not None:
+            resolved["max_width"] = resolve_length(element["max_width"], self.canvas.w, self.scale)
+        if "clamp" in element:
+            resolved["max_lines"] = element["clamp"]
+        return self.texts.fit(resolved, max_w)
+
+    def _exact_text_size(self, element: dict[str, Any], max_w: int | None) -> Size:
+        metrics = self._exact_text(element, max_w).metrics
+        return metrics.width, metrics.height
+
+    def _exact_text_emit(self, element: dict[str, Any], box: Box) -> dict[str, Any]:
+        _warn_geometry(element, ("x", "y", "start_y"))
+        measured = self._exact_text(element, box.w)
+        out = measured.element
+        x = box.x
+        if element["type"] == "text":
+            align = {"middle": "center", "end": "right"}.get(str(out.get("align")), out.get("align", "left"))
+            x += _align_offset(align, box.w - measured.metrics.width)
+            out["align"] = align if align in ("center", "right") else "left"
+        for key in ("start_y", "y_padding"):
+            out.pop(key, None)
+        out.update(x=x, y=box.y, anchor="la")
+        return out
+
     def _text_metrics(self, element: dict[str, Any], max_w: int | None) -> TextMetrics:
         font = self._font(element)
         kwargs = {
@@ -126,10 +155,14 @@ class Leaves:
         return measure_text(element["value"], font, limit, truncate=truncate, max_lines=max_lines, **kwargs)
 
     def _text_size(self, element: dict[str, Any], max_w: int | None) -> Size:
+        if _is_exact(element):
+            return self._exact_text_size(element, max_w)
         metrics = self._text_metrics(element, max_w)
         return metrics.width, metrics.height
 
     def _text_emit(self, out: dict[str, Any], box: Box) -> dict[str, Any]:
+        if _is_exact(out):
+            return self._exact_text_emit(out, box)
         metrics = self._text_metrics(out, box.w)
         _warn_geometry(out, ("x", "y"))
         x = box.x + _align_offset(out.get("align", "left"), box.w - metrics.width)
@@ -146,6 +179,8 @@ class Leaves:
         return str(element["value"]).replace("\n", "").split(element.get("delimiter", "\n") or "\n")
 
     def _multiline_size(self, element: dict[str, Any], max_w: int | None) -> Size:
+        if _is_exact(element):
+            return self._exact_text_size(element, max_w)
         font = self._font(element)
         lines = self._multiline_lines(element)
         offset_y = int(coerce_number(element.get("offset_y", 0), 0))
@@ -154,6 +189,8 @@ class Leaves:
         return width, (len(lines) - 1) * offset_y + ascent + descent
 
     def _multiline_emit(self, out: dict[str, Any], box: Box) -> dict[str, Any]:
+        if _is_exact(out):
+            return self._exact_text_emit(out, box)
         _warn_geometry(out, ("x", "y", "start_y"))
         out.pop("start_y", None)
         out.pop("y_padding", None)
@@ -273,6 +310,10 @@ class Leaves:
             for px, py in out["points"]
         ]
         return out
+
+
+def _is_exact(element: dict[str, Any]) -> bool:
+    return coerce_bool(element.get("exact_layout", False))
 
 
 def _align_offset(align: str, free: int) -> int:

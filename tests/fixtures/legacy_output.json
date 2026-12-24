@@ -1,0 +1,1848 @@
+{
+ "dashboard 1200x1600": {
+  "boxes": {},
+  "dropped": [],
+  "elements": [
+   {
+    "fill": "black",
+    "outline": "black",
+    "type": "rectangle",
+    "width": 0,
+    "x_end": 1199,
+    "x_start": 0,
+    "y_end": 94,
+    "y_start": 0
+   },
+   {
+    "anchor": "la",
+    "color": "white",
+    "size": 56,
+    "type": "text",
+    "value": "Home",
+    "x": 16,
+    "y": 8
+   },
+   {
+    "anchor": "la",
+    "color": "white",
+    "size": 32,
+    "type": "text",
+    "value": "Sat 27 Sep · 14:05",
+    "x": 912,
+    "y": 24
+   },
+   {
+    "anchor": "mm",
+    "size": 128,
+    "type": "icon",
+    "value": "weather-partly-rainy",
+    "x": 80,
+    "y": 224
+   },
+   {
+    "anchor": "la",
+    "size": 128,
+    "type": "text",
+    "value": "21.5°",
+    "x": 160,
+    "y": 111
+   },
+   {
+    "anchor": "la",
+    "size": 32,
+    "type": "text",
+    "value": "Light rain from 16:00",
+    "x": 160,
+    "y": 291
+   },
+   {
+    "fill": null,
+    "outline": "black",
+    "radius": 8,
+    "type": "rectangle",
+    "width": 1,
+    "x_end": 399,
+    "x_start": 16,
+    "y_end": 482,
+    "y_start": 353
+   },
+   {
+    "anchor": "la",
+    "size": 24,
+    "type": "text",
+    "value": "Humidity",
+    "x": 24,
+    "y": 361
+   },
+   {
+    "anchor": "la",
+    "size": 56,
+    "type": "text",
+    "value": "64%",
+    "x": 24,
+    "y": 396
+   },
+   {
+    "fill": null,
+    "outline": "black",
+    "radius": 8,
+    "type": "rectangle",
+    "width": 1,
+    "x_end": 791,
+    "x_start": 408,
+    "y_end": 482,
+    "y_start": 353
+   },
+   {
+    "anchor": "la",
+    "size": 24,
+    "type": "text",
+    "value": "Wind",
+    "x": 416,
+    "y": 361
+   },
+   {
+    "anchor": "la",
+    "size": 56,
+    "type": "text",
+    "value": "12 km/h",
+    "x": 416,
+    "y": 396
+   },
+   {
+    "fill": null,
+    "outline": "black",
+    "radius": 8,
+    "type": "rectangle",
+    "width": 1,
+    "x_end": 1183,
+    "x_start": 800,
+    "y_end": 482,
+    "y_start": 353
+   },
+   {
+    "anchor": "la",
+    "size": 24,
+    "type": "text",
+    "value": "Battery",
+    "x": 808,
+    "y": 361
+   },
+   {
+    "fill": "red",
+    "progress": 72,
+    "type": "progress_bar",
+    "x_end": 1175,
+    "x_start": 808,
+    "y_end": 411,
+    "y_start": 396
+   },
+   {
+    "anchor": "la",
+    "color": "red",
+    "size": 40,
+    "type": "text",
+    "value": "Today",
+    "x": 16,
+    "y": 499
+   },
+   {
+    "anchor": "la",
+    "size": 32,
+    "type": "text",
+    "value": "09:00  Standup",
+    "x": 16,
+    "y": 571
+   },
+   {
+    "anchor": "la",
+    "size": 32,
+    "type": "text",
+    "value": "10:30  Dentist",
+    "x": 16,
+    "y": 621
+   },
+   {
+    "anchor": "la",
+    "size": 32,
+    "type": "text",
+    "value": "12:00  Lunch with Sam",
+    "x": 16,
+    "y": 671
+   },
+   {
+    "anchor": "la",
+    "size": 32,
+    "type": "text",
+    "value": "13:00  Review PR #38",
+    "x": 16,
+    "y": 721
+   },
+   {
+    "anchor": "la",
+    "size": 32,
+    "type": "text",
+    "value": "14:30  Groceries",
+    "x": 16,
+    "y": 771
+   },
+   {
+    "anchor": "la",
+    "size": 32,
+    "type": "text",
+    "value": "15:00  Call plumber",
+    "x": 16,
+    "y": 821
+   },
+   {
+    "anchor": "la",
+    "size": 32,
+    "type": "text",
+    "value": "16:00  Pick up parcel",
+    "x": 16,
+    "y": 871
+   },
+   {
+    "anchor": "la",
+    "size": 32,
+    "type": "text",
+    "value": "17:30  Gym",
+    "x": 16,
+    "y": 921
+   },
+   {
+    "anchor": "la",
+    "size": 32,
+    "type": "text",
+    "value": "18:00  Water plants",
+    "x": 16,
+    "y": 971
+   },
+   {
+    "anchor": "la",
+    "size": 32,
+    "type": "text",
+    "value": "19:00  Dinner",
+    "x": 16,
+    "y": 1021
+   },
+   {
+    "anchor": "la",
+    "size": 32,
+    "type": "text",
+    "value": "20:00  Book club",
+    "x": 16,
+    "y": 1071
+   },
+   {
+    "anchor": "la",
+    "size": 32,
+    "type": "text",
+    "value": "21:00  Take out bins",
+    "x": 16,
+    "y": 1121
+   },
+   {
+    "anchor": "la",
+    "size": 32,
+    "type": "text",
+    "value": "21:30  Charge e-bike",
+    "x": 16,
+    "y": 1171
+   },
+   {
+    "anchor": "la",
+    "size": 32,
+    "type": "text",
+    "value": "22:00  Backup NAS",
+    "x": 16,
+    "y": 1221
+   }
+  ],
+  "overflows": []
+ },
+ "dashboard 296x128": {
+  "boxes": {},
+  "dropped": [],
+  "elements": [
+   {
+    "fill": "black",
+    "outline": "black",
+    "type": "rectangle",
+    "width": 0,
+    "x_end": 295,
+    "x_start": 0,
+    "y_end": 36,
+    "y_start": 0
+   },
+   {
+    "anchor": "la",
+    "color": "white",
+    "size": 21,
+    "type": "text",
+    "value": "Home",
+    "x": 6,
+    "y": 3
+   },
+   {
+    "anchor": "la",
+    "color": "white",
+    "size": 12,
+    "type": "text",
+    "value": "Sat 27 Sep · 14:05",
+    "x": 188,
+    "y": 9
+   },
+   {
+    "anchor": "mm",
+    "size": 48,
+    "type": "icon",
+    "value": "weather-partly-rainy",
+    "x": 30,
+    "y": 86
+   },
+   {
+    "anchor": "la",
+    "size": 48,
+    "type": "text",
+    "value": "21.5°",
+    "x": 60,
+    "y": 43
+   },
+   {
+    "anchor": "la",
+    "size": 12,
+    "type": "text",
+    "value": "Light rain from 16:00",
+    "x": 60,
+    "y": 111
+   },
+   {
+    "fill": null,
+    "outline": "black",
+    "radius": 3,
+    "type": "rectangle",
+    "width": 1,
+    "x_end": 97,
+    "x_start": 6,
+    "y_end": 185,
+    "y_start": 135
+   },
+   {
+    "anchor": "la",
+    "size": 9,
+    "type": "text",
+    "value": "Humidity",
+    "x": 9,
+    "y": 138
+   },
+   {
+    "anchor": "la",
+    "size": 21,
+    "type": "text",
+    "value": "64%",
+    "x": 9,
+    "y": 152
+   },
+   {
+    "fill": null,
+    "outline": "black",
+    "radius": 3,
+    "type": "rectangle",
+    "width": 1,
+    "x_end": 192,
+    "x_start": 101,
+    "y_end": 185,
+    "y_start": 135
+   },
+   {
+    "anchor": "la",
+    "size": 9,
+    "type": "text",
+    "value": "Wind",
+    "x": 104,
+    "y": 138
+   },
+   {
+    "anchor": "la",
+    "size": 21,
+    "type": "text",
+    "value": "12 km/h",
+    "x": 104,
+    "y": 152
+   },
+   {
+    "fill": null,
+    "outline": "black",
+    "radius": 3,
+    "type": "rectangle",
+    "width": 1,
+    "x_end": 287,
+    "x_start": 196,
+    "y_end": 185,
+    "y_start": 135
+   },
+   {
+    "anchor": "la",
+    "size": 9,
+    "type": "text",
+    "value": "Battery",
+    "x": 199,
+    "y": 138
+   },
+   {
+    "fill": "red",
+    "progress": 72,
+    "type": "progress_bar",
+    "x_end": 284,
+    "x_start": 199,
+    "y_end": 157,
+    "y_start": 152
+   },
+   {
+    "anchor": "la",
+    "color": "red",
+    "size": 15,
+    "type": "text",
+    "value": "Today",
+    "x": 6,
+    "y": 192
+   },
+   {
+    "anchor": "la",
+    "color": "black",
+    "size": 12,
+    "type": "text",
+    "value": "+14 more",
+    "x": 6,
+    "y": 220
+   }
+  ],
+  "overflows": [
+   {
+    "available": 61,
+    "container": "column",
+    "needed": 159,
+    "node_id": null
+   }
+  ]
+ },
+ "dashboard 400x300": {
+  "boxes": {},
+  "dropped": [],
+  "elements": [
+   {
+    "fill": "black",
+    "outline": "black",
+    "type": "rectangle",
+    "width": 0,
+    "x_end": 399,
+    "x_start": 0,
+    "y_end": 36,
+    "y_start": 0
+   },
+   {
+    "anchor": "la",
+    "color": "white",
+    "size": 21,
+    "type": "text",
+    "value": "Home",
+    "x": 6,
+    "y": 3
+   },
+   {
+    "anchor": "la",
+    "color": "white",
+    "size": 12,
+    "type": "text",
+    "value": "Sat 27 Sep · 14:05",
+    "x": 292,
+    "y": 9
+   },
+   {
+    "anchor": "mm",
+    "size": 48,
+    "type": "icon",
+    "value": "weather-partly-rainy",
+    "x": 30,
+    "y": 86
+   },
+   {
+    "anchor": "la",
+    "size": 48,
+    "type": "text",
+    "value": "21.5°",
+    "x": 60,
+    "y": 43
+   },
+   {
+    "anchor": "la",
+    "size": 12,
+    "type": "text",
+    "value": "Light rain from 16:00",
+    "x": 60,
+    "y": 111
+   },
+   {
+    "fill": null,
+    "outline": "black",
+    "radius": 3,
+    "type": "rectangle",
+    "width": 1,
+    "x_end": 132,
+    "x_start": 6,
+    "y_end": 185,
+    "y_start": 135
+   },
+   {
+    "anchor": "la",
+    "size": 9,
+    "type": "text",
+    "value": "Humidity",
+    "x": 9,
+    "y": 138
+   },
+   {
+    "anchor": "la",
+    "size": 21,
+    "type": "text",
+    "value": "64%",
+    "x": 9,
+    "y": 152
+   },
+   {
+    "fill": null,
+    "outline": "black",
+    "radius": 3,
+    "type": "rectangle",
+    "width": 1,
+    "x_end": 262,
+    "x_start": 136,
+    "y_end": 185,
+    "y_start": 135
+   },
+   {
+    "anchor": "la",
+    "size": 9,
+    "type": "text",
+    "value": "Wind",
+    "x": 139,
+    "y": 138
+   },
+   {
+    "anchor": "la",
+    "size": 21,
+    "type": "text",
+    "value": "12 km/h",
+    "x": 139,
+    "y": 152
+   },
+   {
+    "fill": null,
+    "outline": "black",
+    "radius": 3,
+    "type": "rectangle",
+    "width": 1,
+    "x_end": 392,
+    "x_start": 266,
+    "y_end": 185,
+    "y_start": 135
+   },
+   {
+    "anchor": "la",
+    "size": 9,
+    "type": "text",
+    "value": "Battery",
+    "x": 269,
+    "y": 138
+   },
+   {
+    "fill": "red",
+    "progress": 72,
+    "type": "progress_bar",
+    "x_end": 389,
+    "x_start": 269,
+    "y_end": 157,
+    "y_start": 152
+   },
+   {
+    "anchor": "la",
+    "color": "red",
+    "size": 15,
+    "type": "text",
+    "value": "Today",
+    "x": 6,
+    "y": 192
+   },
+   {
+    "anchor": "la",
+    "size": 12,
+    "type": "text",
+    "value": "09:00  Standup",
+    "x": 6,
+    "y": 220
+   },
+   {
+    "anchor": "la",
+    "size": 12,
+    "type": "text",
+    "value": "10:30  Dentist",
+    "x": 6,
+    "y": 240
+   },
+   {
+    "anchor": "la",
+    "size": 12,
+    "type": "text",
+    "value": "12:00 Lunch with\nSam",
+    "x": 136,
+    "y": 220
+   },
+   {
+    "anchor": "la",
+    "size": 12,
+    "type": "text",
+    "value": "13:00  Review PR #38",
+    "x": 136,
+    "y": 258
+   },
+   {
+    "anchor": "la",
+    "size": 12,
+    "type": "text",
+    "value": "14:30  Groceries",
+    "x": 266,
+    "y": 220
+   },
+   {
+    "anchor": "la",
+    "size": 12,
+    "type": "text",
+    "value": "15:00  Call plumber",
+    "x": 266,
+    "y": 240
+   },
+   {
+    "anchor": "la",
+    "color": "black",
+    "size": 12,
+    "type": "text",
+    "value": "+8 more",
+    "x": 266,
+    "y": 260
+   }
+  ],
+  "overflows": []
+ },
+ "dashboard 800x480": {
+  "boxes": {},
+  "dropped": [],
+  "elements": [
+   {
+    "fill": "black",
+    "outline": "black",
+    "type": "rectangle",
+    "width": 0,
+    "x_end": 799,
+    "x_start": 0,
+    "y_end": 47,
+    "y_start": 0
+   },
+   {
+    "anchor": "la",
+    "color": "white",
+    "size": 28,
+    "type": "text",
+    "value": "Home",
+    "x": 8,
+    "y": 4
+   },
+   {
+    "anchor": "la",
+    "color": "white",
+    "size": 16,
+    "type": "text",
+    "value": "Sat 27 Sep · 14:05",
+    "x": 656,
+    "y": 12
+   },
+   {
+    "anchor": "mm",
+    "size": 64,
+    "type": "icon",
+    "value": "weather-partly-rainy",
+    "x": 40,
+    "y": 113
+   },
+   {
+    "anchor": "la",
+    "size": 64,
+    "type": "text",
+    "value": "21.5°",
+    "x": 80,
+    "y": 56
+   },
+   {
+    "anchor": "la",
+    "size": 16,
+    "type": "text",
+    "value": "Light rain from 16:00",
+    "x": 80,
+    "y": 147
+   },
+   {
+    "fill": null,
+    "outline": "black",
+    "radius": 4,
+    "type": "rectangle",
+    "width": 1,
+    "x_end": 265,
+    "x_start": 8,
+    "y_end": 243,
+    "y_start": 178
+   },
+   {
+    "anchor": "la",
+    "size": 12,
+    "type": "text",
+    "value": "Humidity",
+    "x": 12,
+    "y": 182
+   },
+   {
+    "anchor": "la",
+    "size": 28,
+    "type": "text",
+    "value": "64%",
+    "x": 12,
+    "y": 200
+   },
+   {
+    "fill": null,
+    "outline": "black",
+    "radius": 4,
+    "type": "rectangle",
+    "width": 1,
+    "x_end": 527,
+    "x_start": 270,
+    "y_end": 243,
+    "y_start": 178
+   },
+   {
+    "anchor": "la",
+    "size": 12,
+    "type": "text",
+    "value": "Wind",
+    "x": 274,
+    "y": 182
+   },
+   {
+    "anchor": "la",
+    "size": 28,
+    "type": "text",
+    "value": "12 km/h",
+    "x": 274,
+    "y": 200
+   },
+   {
+    "fill": null,
+    "outline": "black",
+    "radius": 4,
+    "type": "rectangle",
+    "width": 1,
+    "x_end": 789,
+    "x_start": 532,
+    "y_end": 243,
+    "y_start": 178
+   },
+   {
+    "anchor": "la",
+    "size": 12,
+    "type": "text",
+    "value": "Battery",
+    "x": 536,
+    "y": 182
+   },
+   {
+    "fill": "red",
+    "progress": 72,
+    "type": "progress_bar",
+    "x_end": 785,
+    "x_start": 536,
+    "y_end": 207,
+    "y_start": 200
+   },
+   {
+    "anchor": "la",
+    "color": "red",
+    "size": 20,
+    "type": "text",
+    "value": "Today",
+    "x": 8,
+    "y": 252
+   },
+   {
+    "anchor": "la",
+    "size": 16,
+    "type": "text",
+    "value": "09:00  Standup",
+    "x": 8,
+    "y": 288
+   },
+   {
+    "anchor": "la",
+    "size": 16,
+    "type": "text",
+    "value": "10:30  Dentist",
+    "x": 8,
+    "y": 313
+   },
+   {
+    "anchor": "la",
+    "size": 16,
+    "type": "text",
+    "value": "12:00  Lunch with Sam",
+    "x": 8,
+    "y": 338
+   },
+   {
+    "anchor": "la",
+    "size": 16,
+    "type": "text",
+    "value": "13:00  Review PR #38",
+    "x": 8,
+    "y": 363
+   },
+   {
+    "anchor": "la",
+    "size": 16,
+    "type": "text",
+    "value": "14:30  Groceries",
+    "x": 8,
+    "y": 388
+   },
+   {
+    "anchor": "la",
+    "size": 16,
+    "type": "text",
+    "value": "15:00  Call plumber",
+    "x": 8,
+    "y": 413
+   },
+   {
+    "anchor": "la",
+    "size": 16,
+    "type": "text",
+    "value": "16:00  Pick up parcel",
+    "x": 8,
+    "y": 438
+   },
+   {
+    "anchor": "la",
+    "size": 16,
+    "type": "text",
+    "value": "17:30  Gym",
+    "x": 401,
+    "y": 288
+   },
+   {
+    "anchor": "la",
+    "size": 16,
+    "type": "text",
+    "value": "18:00  Water plants",
+    "x": 401,
+    "y": 313
+   },
+   {
+    "anchor": "la",
+    "size": 16,
+    "type": "text",
+    "value": "19:00  Dinner",
+    "x": 401,
+    "y": 338
+   },
+   {
+    "anchor": "la",
+    "size": 16,
+    "type": "text",
+    "value": "20:00  Book club",
+    "x": 401,
+    "y": 363
+   },
+   {
+    "anchor": "la",
+    "size": 16,
+    "type": "text",
+    "value": "21:00  Take out bins",
+    "x": 401,
+    "y": 388
+   },
+   {
+    "anchor": "la",
+    "size": 16,
+    "type": "text",
+    "value": "21:30  Charge e-bike",
+    "x": 401,
+    "y": 413
+   },
+   {
+    "anchor": "la",
+    "size": 16,
+    "type": "text",
+    "value": "22:00  Backup NAS",
+    "x": 401,
+    "y": 438
+   }
+  ],
+  "overflows": []
+ },
+ "list 1200x1600": {
+  "boxes": {},
+  "dropped": [],
+  "elements": [
+   {
+    "anchor": "la",
+    "size": 40,
+    "type": "text",
+    "value": "first",
+    "x": 0,
+    "y": 0
+   },
+   {
+    "anchor": "la",
+    "color": "black",
+    "size": 32,
+    "type": "text",
+    "value": "+6 more",
+    "x": 0,
+    "y": 56
+   }
+  ],
+  "overflows": []
+ },
+ "list 296x128": {
+  "boxes": {},
+  "dropped": [],
+  "elements": [
+   {
+    "anchor": "la",
+    "size": 15,
+    "type": "text",
+    "value": "first",
+    "x": 0,
+    "y": 0
+   },
+   {
+    "anchor": "la",
+    "color": "black",
+    "size": 12,
+    "type": "text",
+    "value": "+6 more",
+    "x": 0,
+    "y": 22
+   }
+  ],
+  "overflows": []
+ },
+ "list 400x300": {
+  "boxes": {},
+  "dropped": [],
+  "elements": [
+   {
+    "anchor": "la",
+    "size": 15,
+    "type": "text",
+    "value": "first",
+    "x": 0,
+    "y": 0
+   },
+   {
+    "anchor": "la",
+    "color": "black",
+    "size": 12,
+    "type": "text",
+    "value": "+6 more",
+    "x": 0,
+    "y": 22
+   }
+  ],
+  "overflows": []
+ },
+ "list 800x480": {
+  "boxes": {},
+  "dropped": [],
+  "elements": [
+   {
+    "anchor": "la",
+    "size": 20,
+    "type": "text",
+    "value": "first",
+    "x": 0,
+    "y": 0
+   },
+   {
+    "anchor": "la",
+    "color": "black",
+    "size": 16,
+    "type": "text",
+    "value": "+6 more",
+    "x": 0,
+    "y": 28
+   }
+  ],
+  "overflows": []
+ },
+ "row 1200x1600": {
+  "boxes": {
+   "name": {
+    "h": 80,
+    "w": 167,
+    "x": 5,
+    "y": 5
+   },
+   "reading": {
+    "h": 64,
+    "w": 91,
+    "x": 180,
+    "y": 13
+   }
+  },
+  "dropped": [],
+  "elements": [
+   {
+    "fill": null,
+    "outline": "black",
+    "type": "rectangle",
+    "width": 1,
+    "x_end": 304,
+    "x_start": 5,
+    "y_end": 84,
+    "y_start": 5
+   },
+   {
+    "anchor": "la",
+    "size": 20,
+    "type": "text",
+    "value": "A long label\nthat shrinks in\nits row",
+    "x": 5,
+    "y": 5
+   },
+   {
+    "anchor": "la",
+    "font": "rbm",
+    "size": 28,
+    "type": "text",
+    "value": "1234.5\nkWh",
+    "x": 180,
+    "y": 13
+   },
+   {
+    "anchor": "mm",
+    "size": 40,
+    "type": "icon",
+    "value": "home",
+    "x": 291,
+    "y": 45
+   },
+   {
+    "max_width": 80,
+    "type": "text",
+    "value": "below",
+    "x": 5,
+    "y": 95
+   }
+  ],
+  "overflows": []
+ },
+ "row 296x128": {
+  "boxes": {
+   "name": {
+    "h": 54,
+    "w": 183,
+    "x": 5,
+    "y": 10
+   },
+   "reading": {
+    "h": 64,
+    "w": 100,
+    "x": 191,
+    "y": 5
+   }
+  },
+  "dropped": [],
+  "elements": [
+   {
+    "fill": null,
+    "outline": "black",
+    "type": "rectangle",
+    "width": 1,
+    "x_end": 304,
+    "x_start": 5,
+    "y_end": 68,
+    "y_start": 5
+   },
+   {
+    "anchor": "la",
+    "size": 20,
+    "type": "text",
+    "value": "A long label that\nshrinks in its row",
+    "x": 5,
+    "y": 10
+   },
+   {
+    "anchor": "la",
+    "font": "rbm",
+    "size": 28,
+    "type": "text",
+    "value": "1234.5\nkWh",
+    "x": 191,
+    "y": 5
+   },
+   {
+    "anchor": "mm",
+    "size": 15,
+    "type": "icon",
+    "value": "home",
+    "x": 299,
+    "y": 36
+   },
+   {
+    "max_width": 80,
+    "type": "text",
+    "value": "below",
+    "x": 5,
+    "y": 79
+   }
+  ],
+  "overflows": []
+ },
+ "row 400x300": {
+  "boxes": {
+   "name": {
+    "h": 54,
+    "w": 183,
+    "x": 5,
+    "y": 10
+   },
+   "reading": {
+    "h": 64,
+    "w": 100,
+    "x": 191,
+    "y": 5
+   }
+  },
+  "dropped": [],
+  "elements": [
+   {
+    "fill": null,
+    "outline": "black",
+    "type": "rectangle",
+    "width": 1,
+    "x_end": 304,
+    "x_start": 5,
+    "y_end": 68,
+    "y_start": 5
+   },
+   {
+    "anchor": "la",
+    "size": 20,
+    "type": "text",
+    "value": "A long label that\nshrinks in its row",
+    "x": 5,
+    "y": 10
+   },
+   {
+    "anchor": "la",
+    "font": "rbm",
+    "size": 28,
+    "type": "text",
+    "value": "1234.5\nkWh",
+    "x": 191,
+    "y": 5
+   },
+   {
+    "anchor": "mm",
+    "size": 15,
+    "type": "icon",
+    "value": "home",
+    "x": 299,
+    "y": 36
+   },
+   {
+    "max_width": 80,
+    "type": "text",
+    "value": "below",
+    "x": 5,
+    "y": 79
+   }
+  ],
+  "overflows": []
+ },
+ "row 800x480": {
+  "boxes": {
+   "name": {
+    "h": 54,
+    "w": 180,
+    "x": 5,
+    "y": 10
+   },
+   "reading": {
+    "h": 64,
+    "w": 98,
+    "x": 189,
+    "y": 5
+   }
+  },
+  "dropped": [],
+  "elements": [
+   {
+    "fill": null,
+    "outline": "black",
+    "type": "rectangle",
+    "width": 1,
+    "x_end": 304,
+    "x_start": 5,
+    "y_end": 68,
+    "y_start": 5
+   },
+   {
+    "anchor": "la",
+    "size": 20,
+    "type": "text",
+    "value": "A long label that\nshrinks in its row",
+    "x": 5,
+    "y": 10
+   },
+   {
+    "anchor": "la",
+    "font": "rbm",
+    "size": 28,
+    "type": "text",
+    "value": "1234.5\nkWh",
+    "x": 189,
+    "y": 5
+   },
+   {
+    "anchor": "mm",
+    "size": 20,
+    "type": "icon",
+    "value": "home",
+    "x": 297,
+    "y": 37
+   },
+   {
+    "max_width": 80,
+    "type": "text",
+    "value": "below",
+    "x": 5,
+    "y": 79
+   }
+  ],
+  "overflows": []
+ },
+ "text 1200x1600": {
+  "boxes": {
+   "digits": {
+    "h": 56,
+    "w": 1180,
+    "x": 10,
+    "y": 10
+   },
+   "lines": {
+    "h": 100,
+    "w": 1180,
+    "x": 10,
+    "y": 950
+   }
+  },
+  "dropped": [],
+  "elements": [
+   {
+    "anchor": "la",
+    "size": 40,
+    "type": "text",
+    "value": "11:11",
+    "x": 10,
+    "y": 10
+   },
+   {
+    "align": "right",
+    "anchor": "la",
+    "size": 80,
+    "type": "text",
+    "value": "21.5",
+    "x": 1040,
+    "y": 70
+   },
+   {
+    "anchor": "la",
+    "size": 40,
+    "type": "text",
+    "value": "Übermäßig langer Text, der in mehrere Zeilen umbricht\nund Å und é enthält",
+    "x": 10,
+    "y": 186
+   },
+   {
+    "anchor": "la",
+    "size": 40,
+    "type": "text",
+    "value": "explicit breaks are removed when the text has to wrap to\nthe width of its column",
+    "x": 10,
+    "y": 293
+   },
+   {
+    "anchor": "la",
+    "size": 40,
+    "spacing": 12,
+    "stroke_width": 2,
+    "type": "text",
+    "value": "two\nlines",
+    "x": 10,
+    "y": 400
+   },
+   {
+    "anchor": "la",
+    "size": 40,
+    "type": "text",
+    "value": "one two\nthree four...",
+    "x": 10,
+    "y": 522
+   },
+   {
+    "anchor": "la",
+    "size": 40,
+    "type": "text",
+    "value": "cut to a single line because it is far too long for this colu...",
+    "x": 10,
+    "y": 629
+   },
+   {
+    "align": "center",
+    "anchor": "la",
+    "parse_colors": true,
+    "size": 40,
+    "type": "text",
+    "value": "[red]colored[/red] text is measured without wrapping",
+    "x": 158,
+    "y": 689
+   },
+   {
+    "anchor": "la",
+    "exact_layout": false,
+    "max_lines": 1,
+    "size": 40,
+    "type": "text",
+    "value": "options\nof\nanother\nmode",
+    "x": 10,
+    "y": 749
+   },
+   {
+    "anchor": "la",
+    "delimiter": "|",
+    "offset_y": 22,
+    "size": 40,
+    "type": "multiline",
+    "value": "a|bb|ccc",
+    "x": 10,
+    "y": 950
+   }
+  ],
+  "overflows": []
+ },
+ "text 296x128": {
+  "boxes": {
+   "digits": {
+    "h": 22,
+    "w": 276,
+    "x": 10,
+    "y": 10
+   },
+   "lines": {
+    "h": 66,
+    "w": 276,
+    "x": 10,
+    "y": 461
+   }
+  },
+  "dropped": [],
+  "elements": [
+   {
+    "anchor": "la",
+    "size": 15,
+    "type": "text",
+    "value": "11:11",
+    "x": 10,
+    "y": 10
+   },
+   {
+    "align": "right",
+    "anchor": "la",
+    "size": 30,
+    "type": "text",
+    "value": "21.5",
+    "x": 230,
+    "y": 36
+   },
+   {
+    "anchor": "la",
+    "size": 15,
+    "type": "text",
+    "value": "Übermäßig langer Text, der in\nmehrere Zeilen umbricht und Å und\né enthält",
+    "x": 10,
+    "y": 83
+   },
+   {
+    "anchor": "la",
+    "size": 15,
+    "type": "text",
+    "value": "explicit breaks are removed when\nthe text has to wrap to the width of\nits column",
+    "x": 10,
+    "y": 151
+   },
+   {
+    "anchor": "la",
+    "size": 15,
+    "spacing": 12,
+    "stroke_width": 2,
+    "type": "text",
+    "value": "two\nlines",
+    "x": 10,
+    "y": 219
+   },
+   {
+    "anchor": "la",
+    "size": 15,
+    "type": "text",
+    "value": "one\ntwo...",
+    "x": 10,
+    "y": 281
+   },
+   {
+    "anchor": "la",
+    "size": 40,
+    "type": "text",
+    "value": "cut to a sin...",
+    "x": 10,
+    "y": 328
+   },
+   {
+    "align": "center",
+    "anchor": "la",
+    "parse_colors": true,
+    "size": 15,
+    "type": "text",
+    "value": "[red]colored[/red] text is measured without wrapping",
+    "x": 10,
+    "y": 388
+   },
+   {
+    "anchor": "la",
+    "exact_layout": false,
+    "max_lines": 1,
+    "size": 15,
+    "type": "text",
+    "value": "options of\nanother mode",
+    "x": 10,
+    "y": 414
+   },
+   {
+    "anchor": "la",
+    "delimiter": "|",
+    "offset_y": 22,
+    "size": 15,
+    "type": "multiline",
+    "value": "a|bb|ccc",
+    "x": 10,
+    "y": 461
+   }
+  ],
+  "overflows": [
+   {
+    "available": 72,
+    "container": "column",
+    "needed": 481,
+    "node_id": null
+   }
+  ]
+ },
+ "text 400x300": {
+  "boxes": {
+   "digits": {
+    "h": 22,
+    "w": 380,
+    "x": 10,
+    "y": 10
+   },
+   "lines": {
+    "h": 66,
+    "w": 380,
+    "x": 10,
+    "y": 419
+   }
+  },
+  "dropped": [],
+  "elements": [
+   {
+    "anchor": "la",
+    "size": 15,
+    "type": "text",
+    "value": "11:11",
+    "x": 10,
+    "y": 10
+   },
+   {
+    "align": "right",
+    "anchor": "la",
+    "size": 30,
+    "type": "text",
+    "value": "21.5",
+    "x": 334,
+    "y": 36
+   },
+   {
+    "anchor": "la",
+    "size": 15,
+    "type": "text",
+    "value": "Übermäßig langer Text, der in mehrere Zeilen\numbricht und Å und é enthält",
+    "x": 10,
+    "y": 83
+   },
+   {
+    "anchor": "la",
+    "size": 15,
+    "type": "text",
+    "value": "explicit breaks are removed when the text has to\nwrap to the width of its column",
+    "x": 10,
+    "y": 130
+   },
+   {
+    "anchor": "la",
+    "size": 15,
+    "spacing": 12,
+    "stroke_width": 2,
+    "type": "text",
+    "value": "two\nlines",
+    "x": 10,
+    "y": 177
+   },
+   {
+    "anchor": "la",
+    "size": 15,
+    "type": "text",
+    "value": "one two\nthree fo...",
+    "x": 10,
+    "y": 239
+   },
+   {
+    "anchor": "la",
+    "size": 40,
+    "type": "text",
+    "value": "cut to a single lin...",
+    "x": 10,
+    "y": 286
+   },
+   {
+    "align": "center",
+    "anchor": "la",
+    "parse_colors": true,
+    "size": 15,
+    "type": "text",
+    "value": "[red]colored[/red] text is measured without wrapping",
+    "x": 34,
+    "y": 346
+   },
+   {
+    "anchor": "la",
+    "exact_layout": false,
+    "max_lines": 1,
+    "size": 15,
+    "type": "text",
+    "value": "options of\nanother mode",
+    "x": 10,
+    "y": 372
+   },
+   {
+    "anchor": "la",
+    "delimiter": "|",
+    "offset_y": 22,
+    "size": 15,
+    "type": "multiline",
+    "value": "a|bb|ccc",
+    "x": 10,
+    "y": 419
+   }
+  ],
+  "overflows": [
+   {
+    "available": 244,
+    "container": "column",
+    "needed": 439,
+    "node_id": null
+   }
+  ]
+ },
+ "text 800x480": {
+  "boxes": {
+   "digits": {
+    "h": 28,
+    "w": 780,
+    "x": 10,
+    "y": 10
+   },
+   "lines": {
+    "h": 72,
+    "w": 780,
+    "x": 10,
+    "y": 499
+   }
+  },
+  "dropped": [],
+  "elements": [
+   {
+    "anchor": "la",
+    "size": 20,
+    "type": "text",
+    "value": "11:11",
+    "x": 10,
+    "y": 10
+   },
+   {
+    "align": "right",
+    "anchor": "la",
+    "size": 40,
+    "type": "text",
+    "value": "21.5",
+    "x": 715,
+    "y": 42
+   },
+   {
+    "anchor": "la",
+    "size": 20,
+    "type": "text",
+    "value": "Übermäßig langer Text, der in mehrere Zeilen umbricht und Å und é enthält",
+    "x": 10,
+    "y": 102
+   },
+   {
+    "anchor": "la",
+    "size": 20,
+    "type": "text",
+    "value": "explicit\nbreaks are removed when the text has to wrap to the width of its column",
+    "x": 10,
+    "y": 134
+   },
+   {
+    "anchor": "la",
+    "size": 20,
+    "spacing": 12,
+    "stroke_width": 2,
+    "type": "text",
+    "value": "two\nlines",
+    "x": 10,
+    "y": 192
+   },
+   {
+    "anchor": "la",
+    "size": 20,
+    "type": "text",
+    "value": "one two three\nfour five six...",
+    "x": 10,
+    "y": 265
+   },
+   {
+    "anchor": "la",
+    "size": 40,
+    "type": "text",
+    "value": "cut to a single line because it is far t...",
+    "x": 10,
+    "y": 323
+   },
+   {
+    "align": "center",
+    "anchor": "la",
+    "parse_colors": true,
+    "size": 20,
+    "type": "text",
+    "value": "[red]colored[/red] text is measured without wrapping",
+    "x": 179,
+    "y": 383
+   },
+   {
+    "anchor": "la",
+    "exact_layout": false,
+    "max_lines": 1,
+    "size": 20,
+    "type": "text",
+    "value": "options of\nanother\nmode",
+    "x": 10,
+    "y": 415
+   },
+   {
+    "anchor": "la",
+    "delimiter": "|",
+    "offset_y": 22,
+    "size": 20,
+    "type": "multiline",
+    "value": "a|bb|ccc",
+    "x": 10,
+    "y": 499
+   }
+  ],
+  "overflows": [
+   {
+    "available": 424,
+    "container": "column",
+    "needed": 525,
+    "node_id": null
+   }
+  ]
+ },
+ "too_small 1200x1600": {
+  "boxes": {
+   "column": {
+    "h": 30,
+    "w": 1200,
+    "x": 0,
+    "y": 0
+   }
+  },
+  "dropped": [],
+  "elements": [
+   {
+    "anchor": "la",
+    "size": 20,
+    "type": "text",
+    "value": "does not fit",
+    "x": 0,
+    "y": 0
+   },
+   {
+    "anchor": "la",
+    "size": 20,
+    "type": "text",
+    "value": "neither",
+    "x": 0,
+    "y": 28
+   }
+  ],
+  "overflows": [
+   {
+    "available": 30,
+    "container": "column",
+    "needed": 56,
+    "node_id": "column"
+   }
+  ]
+ },
+ "too_small 296x128": {
+  "boxes": {
+   "column": {
+    "h": 30,
+    "w": 296,
+    "x": 0,
+    "y": 0
+   }
+  },
+  "dropped": [],
+  "elements": [
+   {
+    "anchor": "la",
+    "size": 20,
+    "type": "text",
+    "value": "does not fit",
+    "x": 0,
+    "y": 0
+   },
+   {
+    "anchor": "la",
+    "size": 20,
+    "type": "text",
+    "value": "neither",
+    "x": 0,
+    "y": 28
+   }
+  ],
+  "overflows": [
+   {
+    "available": 30,
+    "container": "column",
+    "needed": 56,
+    "node_id": "column"
+   }
+  ]
+ },
+ "too_small 400x300": {
+  "boxes": {
+   "column": {
+    "h": 30,
+    "w": 400,
+    "x": 0,
+    "y": 0
+   }
+  },
+  "dropped": [],
+  "elements": [
+   {
+    "anchor": "la",
+    "size": 20,
+    "type": "text",
+    "value": "does not fit",
+    "x": 0,
+    "y": 0
+   },
+   {
+    "anchor": "la",
+    "size": 20,
+    "type": "text",
+    "value": "neither",
+    "x": 0,
+    "y": 28
+   }
+  ],
+  "overflows": [
+   {
+    "available": 30,
+    "container": "column",
+    "needed": 56,
+    "node_id": "column"
+   }
+  ]
+ },
+ "too_small 800x480": {
+  "boxes": {
+   "column": {
+    "h": 30,
+    "w": 800,
+    "x": 0,
+    "y": 0
+   }
+  },
+  "dropped": [],
+  "elements": [
+   {
+    "anchor": "la",
+    "size": 20,
+    "type": "text",
+    "value": "does not fit",
+    "x": 0,
+    "y": 0
+   },
+   {
+    "anchor": "la",
+    "size": 20,
+    "type": "text",
+    "value": "neither",
+    "x": 0,
+    "y": 28
+   }
+  ],
+  "overflows": [
+   {
+    "available": 30,
+    "container": "column",
+    "needed": 56,
+    "node_id": "column"
+   }
+  ]
+ }
+}

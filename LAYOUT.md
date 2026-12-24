@@ -9,14 +9,16 @@ The [engine backlog](LAYOUT_BACKLOG.md) is outside the initial release.
 
 - [ ] **Packaging.** Build the binding into this package and prove its wheels load on
       amd64 and aarch64. Verify that existing layouts keep their output.
-- [ ] **Measurement.** Use the shared `odl_renderer.measure_text()` API at the available
+- [x] **Measurement.** Use the shared `odl_renderer.measure_text()` API at the available
       width. Let the renderer handle wrapping, explicit breaks, spacing, baselines,
       line limits, truncation and existing color markup consistently with drawing.
       Opt into the new behavior for automatic layouts. Fit text using those metrics
       and report failure to fit at the readable minimum. Bound
       the text cache by bytes. Include the text, constraints, font identity, size and
       shaping settings in cache keys. Invalidate changed fonts. Test changing digits
-      and long labels. Keep legacy rendering unchanged.
+      and long labels. Keep legacy rendering unchanged. See
+      [Measuring and fitting text](README.md#measuring-and-fitting-text). It needs the
+      `exact_layout` option, which no released `odl-renderer` has yet.
 - [ ] **Warnings.** Expose overflowing frames and known text overflow by stable node id.
       Include a diagnostic code and axis. Report available, required and excess
       pixels when measurable. Leave unknown measurements absent. Keep existing
@@ -55,7 +57,9 @@ For each axis, supply the known size in pixels if determined and the available
 space as a pixel limit, min-content or max-content. Distinguish zero from unknown.
 Return finite, nonnegative width and height in pixels, allowing fractional values.
 Use only prepared data. Keep work bounded and exclude network, provider and Home Assistant
-calls. The engine may repeat measurement under different constraints.
+calls. The engine may repeat measurement under different constraints. The types are
+defined in [`measure.py`](src/odl_layout/measure.py), and `TextMeasurer.measure()`
+implements the callback for text.
 
 Keep the signatures and results of `layout()` and `layout_report()` compatible. Share
 geometry computation where applicable. Test that equivalent trees produce matching
