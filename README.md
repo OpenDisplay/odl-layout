@@ -617,9 +617,10 @@ result.boxes["history"]  # Box(x=8, y=32, w=184, h=80)
 |--------------|-------------------|------------------------------------------------------------------|
 | `"children"` | A box             | Its children need more than the space inside its padding         |
 | `"content"`  | A leaf            | What it draws in its final frame is larger than the frame        |
+|              | A child of a grid | It is larger than its cell, or than its column in `masonry`      |
 | `"root"`     | The top-level box | It is larger than the `width` and `height` passed                |
 
-Overflow never moves, cuts or drops a node. Positions can be negative, because centered children that do not fit hang
+A child that leaves both its cell and the grid gives an entry for each. Overflow never moves, cuts or drops a node. Positions can be negative, because centered children that do not fit hang
 out on both sides. Nodes that share an edge share its pixel, so equal children can differ by one pixel.
 
 `measure(leaf, constraints)` returns the size of a leaf. `constraints` holds the known `width` and `height`, or `None`,

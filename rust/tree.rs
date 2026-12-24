@@ -2,10 +2,11 @@
 
 use taffy::prelude::*;
 use taffy::{
-    Cache, CacheTree, Layout, LayoutFlexboxContainer, LayoutGridContainer, LayoutInput,
-    LayoutOutput, LayoutPartialTree, MaybeMath, MaybeResolve, RequestedAxis, ResolveOrZero,
-    RunMode, SizingMode, TraversePartialTree, compute_cached_layout, compute_flexbox_layout,
-    compute_grid_lanes_layout, compute_grid_layout, compute_leaf_layout,
+    Cache, CacheTree, DetailedGridInfo, DetailedGridLanesInfo, DetailedGridTracksInfo, Layout,
+    LayoutFlexboxContainer, LayoutGridContainer, LayoutInput, LayoutOutput, LayoutPartialTree,
+    MaybeMath, MaybeResolve, RequestedAxis, ResolveOrZero, RunMode, SizingMode,
+    TraversePartialTree, compute_cached_layout, compute_flexbox_layout, compute_grid_lanes_layout,
+    compute_grid_layout, compute_leaf_layout,
 };
 
 /// Size of the content of a leaf, without its padding.
@@ -24,6 +25,15 @@ struct Node {
     direction: Option<FlexDirection>,
     cache: Cache,
     layout: Layout,
+    /// Cell in a grid or column in masonry, relative to its parent.
+    cell: Option<Cell>,
+}
+
+#[derive(Clone, Copy)]
+pub struct Cell {
+    pub columns: Line<f32>,
+    /// Masonry has no rows.
+    pub rows: Option<Line<f32>>,
 }
 
 /// Height, smallest height and largest height.
@@ -97,6 +107,14 @@ fn transferred(
     }
 }
 
+/// Space from one line of a grid to another. Taffy counts the lines from one.
+fn between(tracks: &DetailedGridTracksInfo<String>, start: u16, end: u16) -> Line<f32> {
+    Line {
+        start: tracks.positions[usize::from(start) - 1].start,
+        end: tracks.positions[usize::from(end) - 2].end,
+    }
+}
+
 /// Nodes by index, with the root first.
 pub struct Tree<'a> {
     nodes: Vec<Node>,
@@ -137,6 +155,7 @@ impl<'a> Tree<'a> {
             direction,
             cache: Cache::new(),
             layout: Layout::new(),
+            cell: None,
         });
         if let Some(parent) = parent {
             self.nodes[parent].children.push(id);
@@ -149,8 +168,14 @@ impl<'a> Tree<'a> {
         }
     }
 
-    /// Place every node in the given space. The positions are relative to the parent and not rounded.
-    pub fn compute(&mut self, width: f32, height: f32) -> impl Iterator<Item = &Layout> {
+    /// Place every node in the given space, and return its cell if it has one.
+    ///
+    /// The positions are relative to the parent and not rounded.
+    pub fn compute(
+        &mut self,
+        width: f32,
+        height: f32,
+    ) -> impl Iterator<Item = (&Layout, Option<Cell>)> {
         let root = NodeId::from(0usize);
         let output = self.compute_child_layout(
             root,
@@ -175,7 +200,7 @@ impl<'a> Tree<'a> {
             },
         );
         self.node_mut(root).layout.size = output.size;
-        self.nodes.iter().map(|node| &node.layout)
+        self.nodes.iter().map(|node| (&node.layout, node.cell))
     }
 
     fn node(&self, id: NodeId) -> &Node {
@@ -533,5 +558,25 @@ impl LayoutGridContainer for Tree<'_> {
 
     fn get_grid_child_style(&self, id: NodeId) -> &Style {
         &self.node(id).style
+    }
+
+    fn set_detailed_grid_info(&mut self, id: NodeId, grid: DetailedGridInfo<String>) {
+        for (index, item) in grid.items.iter().enumerate() {
+            let child = self.get_child_id(id, index);
+            self.node_mut(child).cell = Some(Cell {
+                columns: between(&grid.columns, item.column_start, item.column_end),
+                rows: Some(between(&grid.rows, item.row_start, item.row_end)),
+            });
+        }
+    }
+
+    fn set_detailed_grid_lanes_info(&mut self, id: NodeId, lanes: DetailedGridLanesInfo<String>) {
+        for (index, item) in lanes.items.iter().enumerate() {
+            let child = self.get_child_id(id, index);
+            self.node_mut(child).cell = Some(Cell {
+                columns: between(&lanes.tracks, item.start, item.end),
+                rows: None,
+            });
+        }
     }
 }

@@ -262,7 +262,8 @@ def test_overflow_of_grids_and_masonry_on_both_axes(display, properties, axis, r
     result = resolve(columns_of(display, leaf("a", **properties), columns=1))
     assert [getattr(result.boxes["a"], side) for side in ("x", "y")] == [0, 0]
     available = {"width": 400, "height": 300}[axis]
-    assert result.overflows == [GeometryOverflow("root", OverflowCode.CHILDREN, axis, available, required)]
+    of_child = [GeometryOverflow("a", OverflowCode.CONTENT, axis, available, required)] if axis == "width" else []
+    assert result.overflows == [GeometryOverflow("root", OverflowCode.CHILDREN, axis, available, required), *of_child]
 
 
 @pytest.mark.parametrize("display", ["grid", "masonry"])
@@ -270,6 +271,48 @@ def test_content_wider_than_its_column_is_reported_and_moves_nothing(display):
     result = resolve(columns_of(display, leaf("a", 250, 20), leaf("b", 10, 20), columns=2))
     assert (result.boxes["a"].w, result.boxes["b"].x) == (200, 200)
     assert result.overflows == [GeometryOverflow("a", OverflowCode.CONTENT, "width", 200, 250)]
+
+
+@pytest.mark.parametrize("display", ["grid", "masonry"])
+@pytest.mark.parametrize("child", [leaf("a", 10, 10, w=250), {**flex("a", leaf("b", 10, 10)), "w": 250}])
+def test_a_child_larger_than_its_cell_is_reported(display, child):
+    result = resolve(columns_of(display, child, leaf("neighbor", 10, 10), columns=2, gap=20))
+    assert (result.boxes["a"].w, result.boxes["neighbor"].x) == (250, 210)
+    assert result.overflows == [GeometryOverflow("a", OverflowCode.CONTENT, "width", 190, 250)]
+
+
+def test_a_child_higher_than_its_row_is_reported():
+    children = [leaf("a", w=150), leaf("b", h=90), leaf("c", h=300, row_span=2), leaf("d", h=50), leaf("e", h=51)]
+    result = resolve(columns_of("grid", *children, columns=3, rows=["1fr", "1fr", "1fr"], padding=5, gap=10), 400, 180)
+    assert result.boxes["b"] == Box(138, 5, 124, 90)
+    assert result.overflows == [
+        GeometryOverflow("root", OverflowCode.CHILDREN, "height", 170, 300),
+        GeometryOverflow("a", OverflowCode.CONTENT, "width", 123, 150),
+        GeometryOverflow("b", OverflowCode.CONTENT, "height", 50, 90),
+        GeometryOverflow("c", OverflowCode.CONTENT, "height", 110, 300),
+        GeometryOverflow("e", OverflowCode.CONTENT, "height", 50, 51),
+    ]
+
+
+def test_a_child_and_its_content_larger_than_the_cell_give_one_entry():
+    result = resolve(columns_of("grid", leaf("a", 270, 10, w=250), leaf("b", 210, 10, w=150), columns=2))
+    assert result.overflows == [
+        GeometryOverflow("a", OverflowCode.CONTENT, "width", 200, 270),
+        GeometryOverflow("b", OverflowCode.CONTENT, "width", 150, 210),
+    ]
+
+
+@pytest.mark.parametrize("display", ["grid", "masonry"])
+@pytest.mark.parametrize("columns", [3, 7, 9])
+@pytest.mark.parametrize("width", [100, 101, 296, 400])
+def test_a_rounded_cell_gives_no_entry(display, columns, width):
+    rounding = {"rows": 7} if display == "grid" else {}
+    spans = [{"span": 2}, {"span": columns}, {"row_span": 2}] if display == "grid" else []
+    kinds = [{}, {"w": "100%"}, {"w": "100%", "aspect_ratio": 3}, *spans]
+    children = [leaf(f"n{i}", **kinds[i % len(kinds)]) for i in range(11)]
+    boxed = {**columns_of(display, *children, columns=columns, gap=1.3, **rounding), "id": "inner", "w": "33.3%"}
+    result = resolve(flex("root", boxed, padding=0.7), width, 1000)
+    assert [overflow for overflow in result.overflows if overflow.axis == "width"] == []
 
 
 @pytest.mark.parametrize("display", ["grid", "masonry"])

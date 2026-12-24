@@ -14,7 +14,7 @@ from odl_renderer import should_show_element
 
 from .engine import CONTAINERS
 from .errors import LayoutError
-from .geometry_engine import Edges, GeometryEngine, Leaf, StyledNode, padding_sides, styled_node
+from .geometry_engine import Edges, Frame, GeometryEngine, Leaf, StyledNode, padding_sides, styled_node
 from .measure import MeasureLeaf
 from .schema.resources import SCHEMA
 from .schema.validation import validate_child, validate_container
@@ -52,7 +52,8 @@ class OverflowCode(StrEnum):
     """The children of a box need more than its space inside the padding."""
     CONTENT = "content"
     """The content of a leaf, as measured in its final frame, is larger than that frame. If ``measure`` says what is
-    drawn of it, only that counts."""
+    drawn of it, only that counts. Or a child is larger than its cell in ``grid`` or its column in ``masonry``, so it
+    covers the next one. ``available`` is then the size of that cell."""
     ROOT = "root"
     """The top-level box is larger than the size passed to :func:`resolve_layout`."""
 
@@ -69,7 +70,7 @@ class GeometryOverflow:
     """A frame that is too small along one axis. Nothing is moved, cut or left out because of it."""
 
     node_id: str
-    """``id`` of the box, leaf or root whose frame is too small."""
+    """``id`` of the box, leaf or root whose frame or cell is too small."""
     code: OverflowCode
     axis: Literal["width", "height"]
     available: int
@@ -138,7 +139,7 @@ def resolve_layout(tree: dict[str, Any], width: float, height: float, *, measure
         _check_rows(placed)
         frames = _compute(placed, width, height, measure)
 
-    boxes = {node.node_id: _round(edges) for node, (edges, _) in zip(placed, frames)}
+    boxes = {node.node_id: _round(frame.edges) for node, frame in zip(placed, frames)}
     return LayoutGeometry(
         boxes=boxes,
         overflows=_overflows(placed, frames, boxes, _round(Edges(0, 0, width, height))),
@@ -297,9 +298,7 @@ def _round(edges: Edges) -> Box:
     return Box(left, top, right - left, bottom - top)
 
 
-def _overflows(
-    placed: list[_Node], frames: list[tuple[Edges, tuple[float, float]]], boxes: dict[str, Box], request: Box
-) -> list[GeometryOverflow]:
+def _overflows(placed: list[_Node], frames: list[Frame], boxes: dict[str, Box], request: Box) -> list[GeometryOverflow]:
     """Compare the rounded rectangles, so that a difference that cannot be seen is not reported."""
     children: dict[str, list[Box]] = {}
     for node in placed:
@@ -307,20 +306,30 @@ def _overflows(
             children.setdefault(node.parent.node_id, []).append(boxes[node.node_id])
 
     overflows: list[GeometryOverflow] = []
-    for node, (edges, (content_width, content_height)) in zip(placed, frames):
+    for node, (edges, content, cell) in zip(placed, frames):
         node_id, box = node.node_id, boxes[node.node_id]
         if node.parent is None:
             overflows += _compare(node_id, OverflowCode.ROOT, request, [box])
+        contents = [box]
         if not node.is_box:
-            content = Edges(edges.left, edges.top, edges.left + content_width, edges.top + content_height)
-            overflows += _compare(node_id, OverflowCode.CONTENT, box, [_round(content)])
-        elif node_id in children:
+            reach = Edges(edges.left, edges.top, edges.left + content[0], edges.top + content[1])
+            contents.append(_round(reach))
+        overflows += _compare(node_id, OverflowCode.CONTENT, _shared(box, cell), contents)
+        if node_id in children:
             top, right, bottom, left = padding_sides(node.properties.get("padding", 0))
             # A minimum size as a percentage can leave a frame that is smaller than its padding.
             start_x, start_y = min(edges.left + left, edges.right), min(edges.top + top, edges.bottom)
             inner = Edges(start_x, start_y, max(start_x, edges.right - right), max(start_y, edges.bottom - bottom))
             overflows += _compare(node_id, OverflowCode.CHILDREN, _round(inner), children[node_id])
     return overflows
+
+
+def _shared(box: Box, cell: Edges | None) -> Box:
+    """Return the part of a frame inside its cell. Both start at the same corner."""
+    if cell is None:
+        return box
+    space = _round(cell)
+    return Box(box.x, box.y, min(box.w, space.w), min(box.h, space.h))
 
 
 def _compare(node_id: str, code: OverflowCode, space: Box, contents: list[Box]) -> Iterator[GeometryOverflow]:

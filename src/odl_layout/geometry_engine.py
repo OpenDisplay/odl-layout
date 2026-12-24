@@ -72,8 +72,15 @@ class Edges(NamedTuple):
     bottom: float
 
 
-Frame = tuple[tuple[float, float, float, float], tuple[float, float]]
-"""Edges of a node, and for a measured leaf how far its content reaches from the left and top of that frame."""
+class Frame(NamedTuple):
+    """Where a node ends up."""
+
+    edges: Edges
+    content: tuple[float, float]
+    """How far the content of a measured leaf reaches from the left and top of the frame."""
+    cell: Edges | None
+    """Space that a grid gives the node, or the same height as the frame in masonry. ``None`` in other parents."""
+
 
 Content = tuple[tuple[float, float], tuple[float, float]]
 """Size of the content of a leaf, and how far what is drawn of it reaches."""
@@ -94,7 +101,7 @@ class GeometryEngine:
         self._leaves = leaves
         self._measure_leaf = measure
 
-    def compute(self, width: float, height: float) -> list[tuple[Edges, tuple[float, float]]]:
+    def compute(self, width: float, height: float) -> list[Frame]:
         """Return the frame of every node, in the order given.
 
         Raises:
@@ -104,10 +111,10 @@ class GeometryEngine:
         frames = _native.compute(self._nodes, width, height, self._measure, MAX_WORK)
         if frames is None:
             raise LayoutError("The layout needs too much work, use fewer nodes or fewer boxes inside boxes that wrap")
-        for edges, _ in frames:
+        for edges, _, _ in frames:
             if not all(abs(edge) <= MAX_COORDINATE for edge in edges):  # also false for NaN
                 raise LayoutError(f"The layout extends beyond {MAX_COORDINATE} pixels")
-        return [(Edges(*edges), content) for edges, content in frames]
+        return [Frame(Edges(*edges), content, cell and Edges(*cell)) for edges, content, cell in frames]
 
     def _measure(
         self,

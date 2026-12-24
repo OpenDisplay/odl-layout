@@ -72,8 +72,11 @@ const WORK_OF_MEASUREMENT: usize = 5;
 /// What `measure` returns: the size of the content and how far its drawing reaches.
 type Content = ((f32, f32), (f32, f32));
 
-/// Unrounded edges from the origin of the root (left, top, right, bottom) and how far a leaf draws.
-pub type Frame = ((f64, f64, f64, f64), (f32, f32));
+/// Unrounded left, top, right and bottom from the origin of the root.
+type Edges = (f64, f64, f64, f64);
+
+/// Edges of a node, how far a leaf draws, and the edges of the cell that a grid or masonry gave the node.
+pub type Frame = (Edges, (f32, f32), Option<Edges>);
 
 /// Why the layout stopped before it was complete.
 enum Abort {
@@ -168,8 +171,9 @@ impl Task {
             tree.add(taffy_style(node)?, node.parent);
         }
 
-        let mut edges: Vec<(f64, f64, f64, f64)> = Vec::with_capacity(self.nodes.len());
-        for (node, layout) in self.nodes.iter().zip(tree.compute(self.width, self.height)) {
+        let mut edges: Vec<Edges> = Vec::with_capacity(self.nodes.len());
+        let mut cells = Vec::with_capacity(self.nodes.len());
+        for (node, (layout, cell)) in self.nodes.iter().zip(tree.compute(self.width, self.height)) {
             let (parent_left, parent_top) = node
                 .parent
                 .map_or((0.0, 0.0), |parent| (edges[parent].0, edges[parent].1));
@@ -178,9 +182,26 @@ impl Task {
             let right = left + f64::from(layout.size.width);
             let bottom = top + f64::from(layout.size.height);
             edges.push((left, top, right, bottom));
+            cells.push(cell.map(|cell| {
+                let (start, end) = cell.rows.map_or((top, bottom), |rows| {
+                    (
+                        parent_top + f64::from(rows.start),
+                        parent_top + f64::from(rows.end),
+                    )
+                });
+                (
+                    parent_left + f64::from(cell.columns.start),
+                    start,
+                    parent_left + f64::from(cell.columns.end),
+                    end,
+                )
+            }));
         }
         drop(tree);
-        Ok(edges.into_iter().zip(drawn).collect())
+        let frames = edges.into_iter().zip(drawn).zip(cells);
+        Ok(frames
+            .map(|((edges, drawn), cell)| (edges, drawn, cell))
+            .collect())
     }
 
     /// Work of laying out each box once: its children, and the tracks and cells of a grid.

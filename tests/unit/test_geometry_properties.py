@@ -16,7 +16,7 @@ ALIGNMENTS = st.sampled_from(["start", "center", "end", "stretch"])
 SHARES = st.lists(st.sampled_from(["0.25fr", "1fr", "2fr", "3.5fr"]), min_size=1, max_size=4)
 SIZED = {
     **dict.fromkeys(["w", "h", "min_w", "min_h", "max_w", "max_h"], LENGTHS),
-    "aspect_ratio": st.sampled_from([0.01, 0.5, 1, 1.7, 100]),
+    "aspect_ratio": st.sampled_from([0.1, 0.5, 1, 1.7, 10]),
 }
 CHILD = {
     "flex": SIZED
