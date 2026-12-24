@@ -146,7 +146,10 @@ Ship the Python code and the Rust binding as one package, `odl-layout`, with one
   There is no Python-only build and no approximate fallback. Without Rust the installation
   fails at once. It never downloads a toolchain.
 - **Third-party notices:** pin the Rust version. List the parts of its standard library and
-  every other library in the wheels. The wheel tests compare each wheel with the notices.
+  the unwinder in the musl wheels. The wheel tests compare each wheel with the notices.
+- **One binary:** a wheel contains no library besides the module. On musl the module links
+  LLVM's libunwind statically instead of using GCC's library. A panic must always arrive
+  as a Python exception. Never use `panic = "abort"`, which would end Home Assistant.
 
 ## Testing
 

@@ -70,6 +70,12 @@ fn rectangles_in_columns(
 mod _native {
     use super::*;
 
+    /// Panic on purpose, so that every wheel can prove that Python gets an exception for it.
+    #[pyfunction]
+    fn cause_panic() {
+        panic!("caused on purpose");
+    }
+
     #[pyfunction]
     #[pyo3(signature = (width, columns, gap, heights, *, masonry = false))]
     fn place_in_columns(

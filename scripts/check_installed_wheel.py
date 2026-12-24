@@ -13,15 +13,31 @@ import re
 import shutil
 import sys
 import sysconfig
+import zipfile
 from importlib import metadata
 from pathlib import Path
 
 import odl_layout
 from odl_layout import _native
 
+# First bytes of libraries and programs: ELF, Mach-O (one or several architectures), Windows.
+BINARY_FORMATS = (b"\x7fELF", b"\xcf\xfa\xed\xfe", b"\xca\xfe\xba\xbe", b"MZ")
 
-def check_notices(notices: str, native: bytes, libraries: list[str]) -> None:
-    """Stop if the wheel contains another standard library or other libraries than its notices say.
+
+def read_native_module(wheel: Path) -> bytes:
+    """The compiled module in the wheel. Stop if there is any other binary, wherever it is."""
+    with zipfile.ZipFile(wheel) as archive:
+        binaries = {
+            name: data for name in archive.namelist() if (data := archive.read(name)).startswith(BINARY_FORMATS)
+        }
+    modules = [name for name in binaries if re.fullmatch(r"odl_layout/_native\.(abi3\.so|pyd)", name)]
+    if len(binaries) != 1 or len(modules) != 1:
+        sys.exit(f"The wheel must contain _native as its only binary, but it contains {sorted(binaries)}")
+    return binaries[modules[0]]
+
+
+def check_notices(notices: str, native: bytes) -> None:
+    """Stop if the wheel contains another standard library than its notices say.
 
     Paths in panic messages of the standard library carry the commit of the Rust release.
     """
@@ -32,9 +48,18 @@ def check_notices(notices: str, native: bytes, libraries: list[str]) -> None:
             f"The wheel was compiled with Rust commit {sorted(compiled)}, but THIRD_PARTY_NOTICES.txt lists "
             f"{listed and listed[1]}. Build it with the version in rust-toolchain.toml"
         )
-    for library in libraries:
-        if not library.startswith("libgcc_s"):
-            sys.exit(f"The wheel contains {library}, which THIRD_PARTY_NOTICES.txt does not list")
+
+
+def check_panics() -> None:
+    """Stop if a panic is not an exception. Without a working unwinder it ends this process instead."""
+    for _ in range(50):
+        try:
+            _native.cause_panic()
+        except BaseException as error:  # PyO3's PanicException is not an Exception on purpose.
+            if type(error).__name__ != "PanicException":
+                raise
+        else:
+            sys.exit("A panic did not raise an exception")
 
 
 def main() -> None:
@@ -49,11 +74,9 @@ def main() -> None:
     if not json.loads(origin).get("url", "").endswith(wheel.name):
         sys.exit(f"odl-layout was not installed from {wheel.name}")
 
-    check_notices(
-        distribution.read_text("licenses/THIRD_PARTY_NOTICES.txt") or "",
-        Path(_native.__file__).read_bytes(),
-        [file.name for file in distribution.files or [] if file.parts[0] == "odl_layout.libs"],
-    )
+    notices = distribution.read_text("licenses/THIRD_PARTY_NOTICES.txt") or ""
+    check_notices(notices, read_native_module(wheel))
+    check_panics()
 
     # Exercise the native module and the public API, with every dependency installed.
     rectangles = _native.place_in_columns(400, 3, 8, [50, 20, 30, 10], masonry=True)

@@ -59,13 +59,14 @@ python-source = "src"
 locked = true
 
 [tool.uv]
-# Rebuild the native module on the next `uv sync` or `uv run` when any of these change.
+# Rebuild the package on the next `uv sync` or `uv run` when any of these change.
 cache-keys = [
     { file = "pyproject.toml" },
     { file = "Cargo.toml" },
     { file = "Cargo.lock" },
     { file = "rust/**/*.rs" },
     { file = "rust-toolchain.toml" },
+    { file = "THIRD_PARTY_NOTICES.txt" },
 ]
 
 [tool.ruff]
