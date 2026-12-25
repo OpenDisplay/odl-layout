@@ -5,7 +5,6 @@ import os
 import shutil
 import subprocess
 import sys
-import tomllib
 from pathlib import Path
 
 import pytest
@@ -43,7 +42,7 @@ def test_schema_files_are_readable_from_an_installed_wheel(tmp_path):
     venv = tmp_path / "venv"
     python = venv / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
     run("uv", "venv", "--python", sys.executable, venv, cwd=tmp_path)
-    run("uv", "pip", "install", "--python", python, wheel, "odl-taffy @ " + binding_url(), cwd=tmp_path)
+    run("uv", "pip", "install", "--python", python, wheel, cwd=tmp_path)
 
     location, definitions, schema, version = json.loads(run(python, "-I", "-c", READ_RESOURCES, cwd=tmp_path))
 
@@ -51,8 +50,3 @@ def test_schema_files_are_readable_from_an_installed_wheel(tmp_path):
     assert definitions == (SCHEMA_DIR / "layout.yml").read_text(encoding="utf-8")
     assert schema == json.loads((SCHEMA_DIR / "layout.schema.json").read_text(encoding="utf-8"))
     assert f'version: "{version}"' in definitions
-
-
-def binding_url():
-    source = tomllib.loads((ROOT / "pyproject.toml").read_text())["tool"]["uv"]["sources"]["odl-taffy"]
-    return f"git+{source['git']}@{source['rev']}"
