@@ -28,7 +28,7 @@ classifiers = [
 ]
 
 dependencies = [
-    "odl-taffy==0.0.0.dev0",
+    "odl-taffy==0.1.0",
     "odl-renderer>=0.5.13",
 ]
 
@@ -52,10 +52,6 @@ dev = [
 Homepage = "https://opendisplay.org"
 Repository = "https://github.com/OpenDisplay/odl-layout"
 Documentation = "https://github.com/OpenDisplay/odl-layout#readme"
-
-[tool.uv.sources]
-# Development only. Replace with the approved PyPI dependency at release.
-odl-taffy = { git = "https://github.com/OpenDisplay/odl-taffy.git", rev = "21e46cbb7e6552e2280cf81d80b5fa74fe75e528" }
 
 [tool.ruff]
 line-length = 120

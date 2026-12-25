@@ -48,9 +48,9 @@ pip install odl-layout
 
 ### From source
 
-The pure Python wheel depends on [odl-taffy](https://github.com/OpenDisplay/odl-taffy).
-Run `uv sync --all-extras` to build the pinned development binding with Rust.
-Release installs use prebuilt binding wheels on supported platforms.
+The pure Python wheel depends on [odl-taffy](https://github.com/OpenDisplay/odl-taffy) 0.1.0 from PyPI.
+Run `uv sync --all-extras` to install it with the development tools. It has prebuilt wheels for Linux
+x86-64 and arm64, Windows x64 and Apple Silicon macOS. Other platforms need Rust to build it.
 
 ## Quickstart
 

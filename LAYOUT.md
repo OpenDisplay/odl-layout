@@ -141,7 +141,7 @@ gap: 8
 
 ## Known differences from CSS
 
-The adapter around Taffy 0.17.0 (`rust/tree.rs`) fits the width of boxes to the available
+The adapter around Taffy 0.17.0 (`rust/tree.rs` in odl-taffy) fits the width of boxes to the available
 space, applies the limits of growing boxes after their content size, lets columns wrap at the
 height they got and keeps a height that follows the content independent of the space. These differences from Chrome 148 remain. Each has a case with a `difference`
 in `tests/fixtures/chromium.json`, except where noted, and a test that notices when it changes.
