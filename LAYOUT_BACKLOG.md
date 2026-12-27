@@ -4,6 +4,10 @@ These options extend the [initial engine specification](LAYOUT.md). They are des
 notes, not implemented features or release requirements. Examples can combine several
 future capabilities. The initial specification takes precedence where they overlap.
 
+See [CSS recommendations](docs/css-recommendations.md) for feature priorities and which existing ODL
+names and behaviors to preserve. [Layout issues](docs/layout-issues.md) tracks bugs, investigations and
+acceptance criteria. The alternatives below explore a wider set of options.
+
 ## The `box` container
 
 `row`, `column`, `stack`, `grid` and `list` keep their current engine, defaults and output.
