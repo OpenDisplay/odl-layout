@@ -1,7 +1,7 @@
 name: Build Release Candidate
 
 # Builds the revision this workflow is run on ("Use workflow from"), normally the release PR's
-# branch. It publishes nothing: release.yml publishes these files once they are tested and approved.
+# branch, to test them before a release. It publishes nothing: release.yml builds its own files.
 on:
   workflow_dispatch:
 
