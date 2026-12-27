@@ -1,0 +1,2 @@
+# Package resources must have the same bytes in every wheel, also when built on Windows.
+* text=auto eol=lf

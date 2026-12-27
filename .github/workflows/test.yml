@@ -2,9 +2,13 @@ name: Tests
 
 on:
   push:
-    branches: [main]
+    branches: [main, studio_v2]
   pull_request:
   workflow_dispatch:
+  workflow_call:  # candidate.yml collects the dist-* artifacts for testing
+
+permissions:
+  contents: read
 
 jobs:
   test:
@@ -12,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        python-version: ["3.11", "3.12", "3.13"]
+        python-version: ["3.11", "3.12", "3.13", "3.14"]
 
     steps:
       - uses: actions/checkout@v4
@@ -24,7 +28,10 @@ jobs:
         run: uv python install ${{ matrix.python-version }}
 
       - name: Install dependencies
-        run: uv sync --all-extras
+        run: uv sync --python ${{ matrix.python-version }} --all-extras
+
+      - name: Check the generated layout schema
+        run: uv run python scripts/generate_schema.py --check
 
       - name: Run tests
         run: uv run pytest tests/ -v --tb=short
@@ -37,5 +44,54 @@ jobs:
         if: matrix.python-version == '3.11'
         uses: codecov/codecov-action@v4
         with:
-          file: ./coverage.xml
+          files: ./coverage.xml
           fail_ci_if_error: false
+
+  # The renderer on PyPI has no exact_layout yet, so the jobs above skip the tests that need it.
+  # Remove this job when pyproject.toml requires a renderer that has it (step L6.1).
+  test-unreleased-renderer:
+    name: Test Suite (unreleased renderer, Python 3.14)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v4
+
+      - name: Set up Python 3.14
+        run: uv python install 3.14
+
+      - name: Install dependencies with a tested studio_v2 revision of odl-renderer
+        run: |
+          uv sync --python 3.14 --all-extras
+          uv pip install "odl-renderer @ git+https://github.com/OpenDisplay/odl-renderer@0711a2de5b47ab16aa17eb2e60549da232077957"
+
+      - name: Check that the tests for exact_layout will run
+        run: |
+          uv run --no-sync python -c '
+          import inspect, odl_renderer
+          assert "exact_layout" in inspect.signature(odl_renderer.measure_text).parameters'
+
+      - name: Run tests with coverage
+        run: uv run --no-sync pytest tests/ -v --tb=short --cov=src/odl_layout --cov-report=xml --cov-report=term
+
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@v4
+        with:
+          files: ./coverage.xml
+          fail_ci_if_error: false
+
+  distributions:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v4
+      - run: uv build
+      - run: uv run --all-extras pytest tests/integration/test_wheel.py
+        env:
+          LAYOUT_DIST: dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-layout
+          path: dist/
+          if-no-files-found: error

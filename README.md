@@ -26,6 +26,14 @@ One [payload](docs/examples/dashboard.yaml), two displays. Nothing in it is posi
 the text shrinks, the calendar wraps into narrower columns and reports what didn't fit. It also renders at
 [1972 × 1404](docs/screenshots/dashboard_1972x1404.png) and [1200 × 1600](docs/screenshots/dashboard_1200x1600.png).
 
+See the [layout guide](docs/layout-guide.md) for YAML examples, a property reference and help choosing
+between positioned ODL and automatic geometry. The [ODL and CSS comparison](docs/css-comparison.md)
+maps the syntax and shows seven cases where the same layout measures differently in Chrome.
+[Layout issues](docs/layout-issues.md) tracks sizing bugs and investigations with reproducible examples.
+The [CSS recommendations](docs/css-recommendations.md) explain proposed features and design priorities.
+See the [Lean Taffy specification](LAYOUT.md) for the design and the [engine backlog](LAYOUT_BACKLOG.md)
+for deferred work.
+
 ## Features
 
 - **Containers**: `row`, `column`, `stack`, `grid` and `list`, with gaps, padding, alignment and `grow`
@@ -42,6 +50,12 @@ uv add odl-layout
 # or
 pip install odl-layout
 ```
+
+### From source
+
+The pure Python wheel depends on [odl-taffy](https://github.com/OpenDisplay/odl-taffy) 0.1.0 from PyPI.
+Run `uv sync --all-extras` to install it with the development tools. It has prebuilt wheels for Linux
+x86-64 and arm64, Windows x64 and Apple Silicon macOS. Other platforms need Rust to build it.
 
 ## Quickstart
 
@@ -175,14 +189,58 @@ report.boxes["temperature"]  # Box(x=0, y=0, w=800, h=...)
 |-------------|--------------------------------------------------------------------------------------------|
 | `elements`  | The positioned ODL elements, identical to the result of `layout()`                         |
 | `boxes`     | Outer box (`x`, `y`, `w`, `h`) of every placed node with an `id`                          |
-| `overflows` | One entry per row, column or grid whose content did not fit: `node_id`, `container`, `needed` and `available` pixels |
+| `overflows` | One entry per row, column or grid too small for its children along the direction it places them in: `node_id`, `container`, `axis`, `needed` and `available` pixels |
 | `dropped`   | `id` of every node left out of a [fixed grid](#fixed-grids) because it found no room       |
+| `frame_overflows` | Every frame that is too small, on both axes and including text. See [below](#what-does-not-fit) |
 
 An `id` works on containers and on elements inside them, and is not passed on to the renderer. Hidden nodes are not
 reported. An `id` must be a non-empty string, and using the same one twice raises `LayoutError`.
 
-Overflowing content is still drawn and still logged; the report lets a caller react, for example by leaving something
-out and laying out again.
+Overflowing content is still drawn; the report lets a caller react, for example by leaving something out and laying out
+again.
+
+### What does not fit
+
+`frame_overflows` has one entry per frame and axis, a container before its children:
+
+```python
+for overflow in report.frame_overflows:
+    print(overflow.node_id, overflow.code, overflow.axis, overflow.excess)  # e.g. temperature content width 40
+```
+
+| Field                             | Notes                                                                       |
+|-----------------------------------|-----------------------------------------------------------------------------|
+| `node_id`, `node_type`            | The container or leaf whose frame is too small. The id is `None` without one |
+| `code`                            | `"children"`: a container is too small for its children, gaps included. `"content"`: a leaf is larger than its frame |
+| `axis`                            | `"width"` or `"height"`                                                     |
+| `available`, `required`, `excess` | Pixels. The space of a container is what its padding leaves                 |
+
+- Only what is drawn counts, so `required` ends where the ink of the last letters, the last icon or the last
+  background ends. Room that the font keeps below its letters, spacers, and padding or empty containers without a
+  background may hang out. `overflows` counts their full frames, and it leaves out the gaps of a row or column. So one
+  of the two can have an entry that the other has not.
+- A container limits most children to its own size. Then the child has the entry, because its frame is too small.
+- Text counts as it is drawn. `clamp` and `truncate` shorten it. `max_lines` does so only with
+  [`exact_layout`](#measuring-and-fitting-text); without it, all lines are drawn.
+- Entries are exact, so an excess of 1 px is possible. Ignore small ones if that suits your use.
+- `icon`, `qrcode` and `line` are drawn around the middle of their frame. They have an entry when they are larger than
+  it. `polygon` counts from the corner of its frame to its furthest point on the right and below. The other shapes
+  generally fit their frame. A circle includes both ends of its diameter, so a radius of 40 covers 81 pixels.
+  Arcs count only the part drawn. A line whose endpoints coincide counts as one pixel.
+
+When the library cannot know what is drawn, it gives no entry:
+
+- Elements that the renderer refuses.
+- Partial arcs whose bounding square exceeds four million pixels, to limit memory use.
+- Icons from a set that you pass to the renderer, unless their frame starts at or beyond the edge of the container.
+  Then they are lost for sure, but not how much of them, so `required` ends at the first pixel of that frame. It is
+  the least that is needed.
+- Without FriBidi, the renderer can draw text that it wrapped or shortened some pixels too wide. That gives no entry
+  either, because more room would not help.
+- Ink that leaves its frame at the left or top does not count. Some letters do so by 1 to 2 px, and a stroke without
+  `exact_layout` by its width.
+- Also left out: nodes that were dropped or hidden, children of a `stack` with `position: absolute`, whose place was
+  chosen, and top-level containers larger than the canvas.
 
 ---
 
@@ -488,8 +546,155 @@ A few element fields behave differently inside a container:
 | `line`    | `vertical`  | `true` draws a vertical divider, e.g. between items in a row       |
 | `polygon` | `points`    | Relative to the box; `"%"` values refer to the box size            |
 
-Text with `parse_colors` is measured but not wrapped. `diagram`, `debug_grid` and `rectangle_pattern` only work at
-the top level of the payload.
+Text with `parse_colors` is measured but not wrapped, unless it has `exact_layout`. `diagram`, `debug_grid` and
+`rectangle_pattern` only work at the top level of the payload.
+
+### Exact text
+
+Set `exact_layout: true` on a `text` or `multiline` child to measure it exactly as the renderer draws it. Line breaks
+in `value` are kept, color markup wraps like other text, and the box includes the stroke. The emitted element carries
+`exact_layout`, so the renderer lays out the same lines. A `text` also carries its `max_width` and its `max_lines`
+(from `clamp`, or from `max_lines` without a `clamp`), which do not apply to `multiline`. An empty, invalid, zero or
+negative number of lines means no limit. With multiple lines, a negative `offset_y` or a `spacing` that moves
+the next baseline above the previous one raises `LayoutError`.
+
+This needs an odl-renderer whose `measure_text()` has the `exact_layout` option, which 0.5.19 does not have yet. With an
+older one, `layout()` raises a `LayoutError` that says so. Text without the option is laid out as before.
+
+## Measuring and fitting text
+
+`TextMeasurer` measures single `text` and `multiline` elements, always with `exact_layout`. `fit()` searches
+for the largest font size that fits a space:
+
+```python
+from odl_layout import TextMeasurer
+
+element = {"type": "text", "value": "Living room", "x": 10, "y": 10, "size": 40, "font": "ppb.ttf"}
+fit = TextMeasurer(font_dirs).fit(element, width=120, height=50, min_size=14)
+
+fit.element  # draw this: a copy with the chosen size, max_width and exact_layout
+for overflow in fit.overflows:
+    print(overflow.axis, overflow.available, overflow.required, overflow.excess)  # e.g. height 50 62 12
+```
+
+| `TextFit`   | Notes                                                                                          |
+|-------------|------------------------------------------------------------------------------------------------|
+| `element`   | Copy of the element that draws exactly what was measured; position and anchor are kept         |
+| `size`      | Chosen font size                                                                               |
+| `metrics`   | The renderer's `TextMetrics`: `width`, `height`, `lines`, `ascent`, `descent` and `baseline`   |
+| `fits`      | Whether the drawn text stays inside the space                                                  |
+| `overflows` | One entry per axis (`"width"`, `"height"`) on which it does not, in pixels                     |
+| `shortened` | Whether `max_lines` or `truncate` had to cut the text                                          |
+
+- The search assumes that text takes no less room at a larger size. That held for every font tried, but
+  nothing guarantees it. With another font the result can be smaller than possible.
+- Text is made smaller first, down to `min_size`, and only then cut by `max_lines` or `truncate`.
+- Leave out `min_size` to measure at the element's own `size`. A `size` below `min_size` is kept.
+- Leave out `width` or `height` for no limit on that axis. The own `max_width` of a `text` also applies.
+- `max_width`, `max_lines` and `truncate` only apply to `text`. The renderer ignores them on `multiline`, which never
+  wraps.
+- `size`, `max_width` and the limits are pixels. Size tokens and percentages only work in containers.
+- Text widths, and so layouts, can differ between systems: Pillow shapes text with Raqm where FriBidi is installed, and
+  with its simpler basic engine elsewhere.
+- Errors in the element raise `LayoutError`. A font that cannot be loaded, or not at that size, raises
+  `ValueError`.
+
+`measure(leaf, constraints)` returns a `MeasuredSize` without changing the font size. `Constraints` holds the known
+`width` and `height`, if any, and the available space per axis: pixels, `ContentSize.MIN_CONTENT` (for text, the
+longest word) or `ContentSize.MAX_CONTENT` (no wrapping, the default).
+
+Measurements are kept in a cache of 8 MiB that all measurers and `layout()` share. Pass
+`cache=TextCache(max_bytes)` for a separate one. A measurer is cheap and can be used from several threads. Create one
+per render, so that it notices fonts added to a directory. A replaced font file is noticed by itself.
+
+## Automatic geometry
+
+`resolve_layout()` computes where the parts of a [`box`](LAYOUT.md) go, without drawing them. It is separate from
+`layout()`, which does not accept `box` yet. A `box` arranges its children in one of three modes:
+
+| `display` | Arrangement                                                                                     |
+|-----------|-------------------------------------------------------------------------------------------------|
+| `flex`    | In a row or a column, optionally wrapping, with `grow`, `shrink`, `justify` and `align`         |
+| `grid`    | Into the next free cells of `columns` and `rows`, from left to right, over `span` and `row_span` |
+| `masonry` | Each into the shortest of its `columns`, below what is there                                    |
+
+```python
+from odl_layout import MeasuredSize, resolve_layout
+
+tree = {
+    "type": "box",
+    "id": "card",
+    "display": "flex",
+    "direction": "column",
+    "padding": 8,
+    "gap": 4,
+    "children": [
+        {"type": "text", "id": "title", "value": "Living room"},
+        {"type": "plot", "id": "history", "grow": 1},
+    ],
+}
+
+
+def measure(leaf, constraints):
+    return MeasuredSize(90, 20) if leaf["type"] == "text" else MeasuredSize(0, 0)
+
+
+result = resolve_layout(tree, 200, 120, measure=measure)
+result.boxes["title"]  # Box(x=8, y=8, w=184, h=20)
+result.boxes["history"]  # Box(x=8, y=32, w=184, h=80)
+```
+
+- Every node needs a `type` and a unique `id`. A `box` has only `visible`, `children` and the properties of the
+  [layout schema](#layout-schema). Any other type is a leaf. It takes the schema's child properties, such as `w` or
+  `grow`, and `resolve_layout()` ignores its other fields.
+- Columns and rows keep their share whatever they hold, so a wide child overflows its column.
+- In `masonry`, the next child goes into the next of several equally short columns, starting again at the left.
+- `aspect_ratio` takes precedence over filling the available space, also after `grow` and `shrink`. A limit on one side
+  then also limits the other: a ratio of 2 with `w: 100` and `max_h: 20` gives 40 × 20 px. Outside flex, a limit in
+  percent may limit only its own side.
+- Sizes are pixels or percentages. Size tokens such as `md` belong to `layout()`.
+- The tree is never changed, and templates in it are not evaluated.
+- An invalid tree raises `LayoutError`, naming the node and field.
+
+| `LayoutGeometry` | Notes                                                                                             |
+|------------------|---------------------------------------------------------------------------------------------------|
+| `boxes`          | `Box` of every placed node by `id`, in whole pixels from the top left corner of the request       |
+| `overflows`      | Frames that are too small: `node_id`, `code`, `axis`, `available`, `required` and `excess` pixels |
+| `unplaced`       | Nodes without a box: `node_id` and `reason`, for now always `"hidden"` because of `visible: false` |
+
+| `code`       | `node_id`         | Meaning                                                          |
+|--------------|-------------------|------------------------------------------------------------------|
+| `"children"` | A box             | Its children need more than the space inside its padding         |
+| `"content"`  | A leaf            | What it draws in its final frame is larger than the frame        |
+|              | A child of a grid | It is larger than its cell, or than its column in `masonry`      |
+| `"root"`     | The top-level box | It is larger than the `width` and `height` passed                |
+
+A child that leaves both its cell and the grid gives an entry for each. Overflow never moves, cuts or drops a node. Positions can be negative, because centered children that do not fit hang
+out on both sides. Nodes that share an edge share its pixel, so equal children can differ by one pixel.
+
+When rounding changes the width available for wrapping, `TextMeasurer.measure` uses the distance between the
+rounded edges in a second layout pass. If that changes the widths again and text still disagrees with its frame,
+the engine restores the original layout in a final pass. Each pass has the same work limit.
+
+`measure(leaf, constraints)` returns the size of a leaf. `constraints` holds the known `width` and `height`, or `None`,
+and the space per axis: pixels or a `ContentSize`. It is called several times per leaf, finally with the size of the
+frame as the available space. Return what the content needs there, and a larger size is reported as overflow. If less
+of it is visible, add `drawn=(width, height)`: how far the drawn pixels reach from the top left corner of the content.
+Then only those count as overflow. `drawn` never moves anything. [`TextMeasurer.measure`](#measuring-and-fitting-text)
+does all this for text, whose letters often end well above the bottom of their line. Exceptions in the callback reach
+the caller unchanged.
+
+`resolve_layout()` is synchronous, releases the GIL while it computes and can run in several threads, or inside its own
+callback. A layout has at most 5000 nodes and 32 levels, including those of the layouts whose callback it runs in.
+The `row_span` of all children of a grid can add up to at most 9999. Sizes go up to 10 000 px. A layout that extends
+beyond 1 000 000 px raises `LayoutError`.
+
+The work of a layout is limited too, because boxes inside boxes that wrap can be laid out thousands of times. The limit
+counts the children that boxes lay out, the tracks of grids and masonry, and the calls of `measure`, not the time, so
+the same tree gives the same answer on every computer. On a PC the engine reaches it in about a second and raises
+`LayoutError`. An ordinary layout of 5000 nodes needs less than a fifth of it. The time spent inside `measure` is not
+limited: measuring a text of 300 words can take 10 ms, and a leaf is measured several times. `TextMeasurer` remembers
+its results, so mainly the first time at each width counts. Keep long texts few, or limit them in your callback.
 
 ## Mixing with plain ODL
 
@@ -513,6 +718,43 @@ elements = await hass.async_add_executor_job(layout, payload, width, height, fon
 image = await generate_image(width=width, height=height, elements=elements, font_dirs=font_dirs)
 ```
 
+## Layout schema
+
+The properties of the [`box` container](LAYOUT.md) are defined in
+[`layout.yml`](src/odl_layout/schema/layout.yml). A JSON Schema (draft 2020-12) is generated from it. Both files ship
+in the package, so tools can read them offline. `resolve_layout()` accepts all of them, `layout()` does not accept `box`
+yet.
+
+```python
+from odl_layout.schema import definitions_yaml, json_schema, schema_version, validate_child, validate_container
+
+schema_version()  # "1.0", independent of the package version
+json_schema()  # the JSON Schema as a dict
+definitions_yaml()  # the text of layout.yml
+
+validate_container({"display": "grid", "columns": ["1fr", "1fr", "1fr"], "gap": 8})
+validate_child({"span": 2}, parent="grid")
+validate_container({"display": "flex", "grow": 1}, parent="flex")  # a box inside a box
+validate_child({"w": "50% - 8"}, parent="flex")  # raises LayoutError, naming the field
+```
+
+The validators take only layout properties, without fields such as `type`, `id` or `children`, and do not evaluate
+templates. The JSON Schema is read once, when `odl_layout.schema` is imported, so validating does no file access. Import
+the module outside an event loop. `definitions_yaml()` reads its file on each call.
+
+In the JSON Schema, `x-version` holds the version and `x-kind` tells the entries of `$defs` apart:
+
+| `x-kind`   | Entry                          | Annotations                                                            |
+|------------|--------------------------------|------------------------------------------------------------------------|
+| `value`    | A kind of value, e.g. `pixels` | `x-unit`: `px`, `%` or `fr`                                            |
+| `property` | A property, e.g. `row_gap`     | `x-roles`: `container`, `child`; `x-modes`: `display` of the box, or of the parent for a child; `x-fallback`: property that applies when this one is left out, for a child the parent's |
+| `node`     | All properties of one node     | `x-display`: its own mode; `x-parent`: mode of the box it is in        |
+
+Use the node `<mode>_container` for a top-level box, `<mode>_child` for an element in a box and
+`<mode>_container_in_<mode>` for a nested box, where a mode is `flex`, `grid` or `masonry`. Nodes have
+`additionalProperties: false`. To add fields of your own, copy a node's `properties` and `required` into your schema,
+because combining it through `allOf` rejects them. Strict validators may need the `x-` annotations declared.
+
 ## Development
 
 ```bash
@@ -520,7 +762,25 @@ uv sync --all-extras
 uv run pytest
 uv run prek run --all-files                 # ruff, ruff-format, mypy
 uv run python scripts/generate_screenshots.py
+uv run python scripts/generate_schema.py    # after editing src/odl_layout/schema/layout.yml
 ```
 
 Screenshots are rendered from the YAML examples in this README and from
 [`docs/examples/dashboard.yaml`](docs/examples/dashboard.yaml).
+
+## Releasing
+
+For maintainers. `release.yml` runs on every push to `main`. `release-please` keeps a release PR with the next version
+and its changelog, and the workflow adds a `chore: sync uv.lock` commit to it.
+
+**Merging the release PR publishes to PyPI at once.** It creates the tag and the GitHub release, builds the package and
+uploads it in the same run, without an approval. A version on PyPI cannot be replaced.
+
+The release PR gets no CI runs, and the release run does not test the package. To test it before merging, build it from
+the PR's branch with `candidate.yml`, which publishes nothing:
+
+```bash
+gh workflow run candidate.yml --ref release-please--branches--main--components--odl-layout
+```
+
+The published files are built again during the release run, so they are not the very files of that build.
