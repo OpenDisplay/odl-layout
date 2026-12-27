@@ -174,7 +174,12 @@ requires only 54 px of height.
 **Proposed correction.** When the final width changes the line count, remeasure at that width
 and update the column height before placing the next item.
 
-**Why three passes?** Both examples currently take one full layout pass. The existing
+**Why three passes?** Both examples currently take one full layout pass. The three-pass
+fallback below requires the measurement revision `d2bfeaa`. The `studio_v2` base at
+`619cd17` lacks the internal fields `_pixel_width` and `_wrap_width`. On that base, skip
+the fallback test and treat its acceptance criterion as a proposed behavior.
+
+At `d2bfeaa`, the
 [rounding correction](https://github.com/davelee98/odl-layout/blob/d2bfeaa8376d75a1d198ff1e0298c3171f1b1b60/src/odl_layout/geometry.py#L275-L294) allows up to three. It computes
 the initial frames, retries with corrected wrapping widths if rounding changes a limit, then
 clears the width hints if the revised frame still disagrees with the wrapping limit. The third
