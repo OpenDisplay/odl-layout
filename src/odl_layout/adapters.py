@@ -24,7 +24,7 @@ from odl_renderer.measure import line_pitch
 from odl_renderer.types import TextSegment
 
 from .errors import LayoutError
-from .ink import icon_ink, lines_ink, union
+from .ink import arc_ink, icon_ink, lines_ink, union
 from .text import TextFit, TextMeasurer
 from .units import Box, Scale, coerce_bool, resolve_length
 
@@ -130,9 +130,21 @@ class Leaves:
                 return Box(element["x"], element["y"], side, side)
             case "polygon":
                 return union([Box(x, y, 1, 1) for x, y in element["points"]])
+            case "circle":
+                # Pillow includes both endpoints of the diameter.
+                radius = element["radius"]
+                side = 2 * radius + 1
+                return Box(element["x"] - radius, element["y"] - radius, side, side)
+            case "arc":
+                return arc_ink(element)
             case "line":
                 thickness = int(coerce_number(element.get("width", 1), 1))
-                if element["x_start"] == element["x_end"] and element["y_start"] != element["y_end"]:
+                if element["x_start"] == element["x_end"]:
+                    if element["y_start"] == element["y_end"]:
+                        # Pillow draws a point regardless of the stroke width.
+                        if element.get("dashed") and int(coerce_number(element.get("dash_length", 5), 5)) <= 0:
+                            return None
+                        return Box(element["x_start"], element["y_start"], 1, 1)
                     return Box(element["x_start"] - thickness // 2, box.y, thickness, box.h)
                 return Box(box.x, element["y_start"] - thickness // 2, box.w, thickness)
         return box if box.w > 0 and box.h > 0 else None

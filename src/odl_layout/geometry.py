@@ -272,7 +272,26 @@ def _compute(placed: list[_Node], width: float, height: float, measure: MeasureL
         for node in placed
     ]
     leaves = {index: Leaf(node.node_id, node.node) for index, node in enumerate(placed) if not node.is_box}
-    return GeometryEngine(styles, leaves, measure).compute(width, height)
+    engine = GeometryEngine(styles, leaves, measure)
+    frames = engine.compute(width, height)
+
+    # Wrapping happens before we know the left edge. Two 113.5 px columns can give
+    # text 114 and 113 pixels respectively. Reflow once if this changes the limit.
+    for index, limit in engine.wrap_widths.items():
+        edges = frames[index].edges
+        pixels = _round(edges).w
+        if pixels != limit:
+            engine.wrap_hints[index] = edges.right - edges.left, pixels
+    if not engine.wrap_hints:
+        return frames
+
+    revised = engine.compute(width, height)
+    # A changed height can affect widths (e.g. through an aspect ratio). In that
+    # case restore the unhinted layout, including the callback's final measurement.
+    if any(_round(revised[i].edges).w != limit for i, limit in engine.wrap_widths.items()):
+        engine.wrap_hints.clear()
+        return engine.compute(width, height)
+    return revised
 
 
 def _round_edge(edge: float) -> int:

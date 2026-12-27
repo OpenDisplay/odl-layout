@@ -340,6 +340,44 @@ def test_a_reversed_icon_sequence(direction):
     assert entry[:4] == ("icons", "content", axis, 100)
 
 
+def test_circle_counts_only_its_ink_and_includes_the_last_pixel():
+    circle = {"type": "circle", "id": "c", "w": 100, "h": 10}
+    # The horizontal ink ends at x=55, well within the parent. The bottom pixel is at y=10.
+    assert found(container("column", circle), width=80) == [("c", "content", "height", 10, 11)]
+    assert found(container("column", {**circle, "w": 80, "h": 80}), width=80) == [
+        ("c", "content", "width", 80, 81),
+        ("c", "content", "height", 80, 81),
+    ]
+
+
+@pytest.mark.parametrize("style", [{}, {"fill": "black"}, {"width": "2"}])
+def test_arc_counts_only_the_quadrant_drawn(style):
+    arc = {"type": "arc", "id": "a", "w": 80, "h": 80, "start_angle": 180, "end_angle": 270, **style}
+    assert found(container("column", arc), width=50, height=50) == []
+    assert found(container("column", {**arc, "start_angle": 0, "end_angle": 90})) == [
+        ("a", "content", "width", 80, 81),
+        ("a", "content", "height", 80, 81),
+    ]
+
+
+def test_large_full_arc_needs_no_mask():
+    arc = {"type": "arc", "id": "a", "w": 2000, "h": 2000, "start_angle": 0, "end_angle": 360}
+    assert found(container("column", arc), width=2000, height=2000) == [
+        ("a", "content", "width", 2000, 2001),
+        ("a", "content", "height", 2000, 2001),
+    ]
+
+
+@pytest.mark.parametrize("vertical", [True, False])
+def test_coincident_endpoints_draw_one_pixel(vertical):
+    line = {"type": "line", "width": 10, "vertical": vertical, "w": 2 if vertical else 1, "h": 1 if vertical else 2}
+    assert found(container("column", line)) == []
+    assert found(container("column", rect(h=100), line)) == [
+        ("column", "children", "height", 100, 101 if vertical else 102)
+    ]
+    assert found(container("column", rect(h=100), {**line, "dashed": True, "dash_length": 0})) == []
+
+
 def test_a_line_thicker_than_its_box():
     line = {"type": "line", "id": "line", "width": 20}
     assert found(container("column", {**line, "h": 5})) == [("line", "content", "height", 5, 20)]

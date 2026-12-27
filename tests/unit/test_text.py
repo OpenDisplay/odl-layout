@@ -204,6 +204,36 @@ def test_width_lost_to_32_bit_arithmetic_does_not_wrap_text(measurer):
     assert not measurer.fit(label("Living room"), size.width, size.height - 0.1).fits
 
 
+@pytest.mark.parametrize(
+    ("element", "field"),
+    [
+        (label("a\nb", spacing=-60), "spacing"),
+        ({"type": "multiline", "value": "a|b", "delimiter": "|", "offset_y": -30, "size": 20}, "offset_y"),
+    ],
+)
+def test_reversed_lines_cannot_move_the_next_child_up(measurer, element, field):
+    with pytest.raises(LayoutError, match=field):
+        measurer.fit(element, 50, 5)
+    with pytest.raises(LayoutError, match=field):
+        measurer.measure(element, Constraints())
+    children = [{**element, "exact_layout": True}, {"type": "rectangle", "h": 20}]
+    with pytest.raises(LayoutError, match=field):
+        layout_report([{"type": "column", "children": children}], 100, 100)
+
+
+def test_tight_spacing_can_still_advance_lines(measurer):
+    normal = measurer.fit(label("a\nb", spacing=0))
+    tight = measurer.fit(label("a\nb", spacing=-2))
+    assert tight.metrics.height == normal.metrics.height - 2
+
+
+def test_single_line_ignores_unused_line_spacing(measurer):
+    normal = measurer.fit(label("a"))
+    assert measurer.fit(label("a", spacing=-60)).metrics == normal.metrics
+    single = {"type": "multiline", "value": "a", "delimiter": "|", "offset_y": -30}
+    assert measurer.fit(single).metrics == normal.metrics
+
+
 def test_multiline_is_measured_as_it_is_drawn(measurer):
     element = {"type": "multiline", "value": "a|b\nb|ccc", "delimiter": "|", "offset_y": 40, "size": 20}
     size = measurer.measure(element, Constraints(available_width=1))

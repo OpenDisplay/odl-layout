@@ -5,7 +5,9 @@ from __future__ import annotations
 from collections.abc import Iterable, Sequence
 from typing import Any
 
+from odl_renderer.coordinates import coerce_number
 from odl_renderer.elements import icons
+from PIL import Image, ImageDraw
 
 from .units import Box
 
@@ -48,6 +50,29 @@ def icon_ink(name: Any, size: int, x: int, y: int, *, anchor: str, stroke_width:
         return None
     character = chr(int(codepoint, 16))
     return text_ink(icons._get_mdi_font(size), character, x, y, anchor=anchor, stroke_width=stroke_width)
+
+
+def arc_ink(element: dict[str, Any]) -> Box | None:
+    """Use Pillow's angle and endpoint rounding for partial circles and pie slices."""
+    radius = element["radius"]
+    side = 2 * radius + 1
+    start, end = element["start_angle"], element["end_angle"]
+    x, y = element["x"] - radius, element["y"] - radius
+    if end - start >= 360:
+        return Box(x, y, side, side)
+    if side * side > _MAX_PIXELS:
+        return None
+    mask = Image.new("1", (side, side))
+    draw = ImageDraw.Draw(mask)
+    bounds = (0, 0, side - 1, side - 1)
+    if element.get("fill") is not None or element.get("pattern"):
+        draw.pieslice(bounds, start, end, fill=1, outline=1)
+    else:
+        draw.arc(bounds, start, end, fill=1, width=int(coerce_number(element.get("width", 1), 1)))
+    ink = mask.getbbox()
+    if ink is None:
+        return None
+    return Box(x + ink[0], y + ink[1], ink[2] - ink[0], ink[3] - ink[1])
 
 
 def union(boxes: Sequence[Box]) -> Box | None:

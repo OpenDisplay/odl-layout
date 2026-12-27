@@ -243,6 +243,8 @@ class TextMeasurer:
         elif isinstance(available, ContentSize):
             limit = None
         else:
+            if constraints._pixel_width is not None:
+                available = constraints._pixel_width
             limit = _whole(available)
         settings = settings.limited(limit)
         metrics = self._metrics(settings)
@@ -254,6 +256,7 @@ class TextMeasurer:
             None
             if _fits(metrics.width, available) and _fits(metrics.height, height)
             else self._reach(settings, metrics, _line_align(leaf)),
+            _wrap_width=limit if settings.offset_y is None else None,
         )
 
     def fit(
@@ -398,7 +401,7 @@ def _measure(settings: _Settings, font: ImageFont.FreeTypeFont) -> TextMetrics:
     spacing = settings.spacing
     if settings.offset_y is not None:
         spacing = settings.offset_y - line_pitch(font, 0, settings.stroke_width)
-    return measure_text(
+    metrics = measure_text(
         settings.value,
         font,
         settings.max_width,
@@ -409,6 +412,10 @@ def _measure(settings: _Settings, font: ImageFont.FreeTypeFont) -> TextMetrics:
         parse_colors=settings.parse_colors,
         exact_layout=True,
     )
+    if len(metrics.lines) > 1 and spacing < 0 and line_pitch(font, spacing, settings.stroke_width) < 0:
+        field = "multiline: offset_y" if settings.offset_y is not None else "text: spacing"
+        raise LayoutError(f"{field} makes the distance between baselines negative")
+    return metrics
 
 
 def _overflows(metrics: TextMetrics, max_width: int | None, max_height: int | None) -> tuple[TextOverflow, ...]:

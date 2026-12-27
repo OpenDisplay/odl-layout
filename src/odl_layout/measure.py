@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Callable
 
@@ -31,6 +31,9 @@ class Constraints:
     width: float | None = None
     height: float | None = None
 
+    # Only used for wrapping text after the fractional frame has been positioned.
+    _pixel_width: int | None = field(default=None, kw_only=True, repr=False)
+
     def __post_init__(self) -> None:
         for name in ("available_width", "available_height", "width", "height"):
             value = getattr(self, name)
@@ -48,6 +51,9 @@ class MeasuredSize:
     """How far the drawn pixels reach to the right and down from the top left corner of the content. Letters reach
     less far than their line. This decides only what ``resolve_layout()`` reports as overflow, never a position.
     Without it, everything inside ``width`` and ``height`` counts as drawn."""
+
+    _wrap_width: int | None = field(default=None, kw_only=True, repr=False, compare=False)
+    """Line breaking limit for a text leaf. Geometry can refine it once the pixel edges are known."""
 
 
 MeasureLeaf = Callable[[dict[str, Any], Constraints], MeasuredSize]

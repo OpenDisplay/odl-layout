@@ -58,6 +58,8 @@ class GeometryEngine:
         self._nodes = list(nodes)
         self._leaves = leaves
         self._measure_leaf = measure
+        self.wrap_widths: dict[int, int] = {}
+        self.wrap_hints: dict[int, tuple[float, int]] = {}
 
     def compute(self, width: float, height: float) -> list[Frame]:
         """Return the frame of every node, in the order given.
@@ -66,6 +68,7 @@ class GeometryEngine:
             LayoutError: If the tree needs too much work, a frame is too far away or a measured
                 size is invalid.
         """
+        self.wrap_widths.clear()
         frames = odl_taffy.compute(self._nodes, width, height, self._measure, MAX_WORK)
         if frames is None:
             raise LayoutError("The layout needs too much work, use fewer nodes or fewer boxes inside boxes that wrap")
@@ -86,15 +89,27 @@ class GeometryEngine:
         for pixels in (known_width, known_height, available_width, available_height):
             if isinstance(pixels, float) and not math.isfinite(pixels):
                 raise LayoutError(f"{node_id}: The layout extends beyond {MAX_COORDINATE} pixels")
+        # Preserve fractional sizes for the callback. Only offer a wrapping hint
+        # for the previous frame width, never for other trial or intrinsic sizes.
+        hint = self.wrap_hints.get(index)
+        available = known_width if known_width is not None else available_width
+        pixel_width = None
+        if hint and isinstance(available, float) and math.isclose(available, hint[0], abs_tol=1e-4):
+            pixel_width = hint[1]
         constraints = Constraints(
             available_width=_available(available_width),
             available_height=_available(available_height),
             width=known_width,
             height=known_height,
+            _pixel_width=pixel_width,
         )
         size = self._measure_leaf(node, constraints)
         if not isinstance(size, MeasuredSize):
             raise LayoutError(f"{node_id}: measure must return a MeasuredSize, got {type(size).__name__}")
+        if size._wrap_width is not None and isinstance(available, float):
+            self.wrap_widths[index] = size._wrap_width
+        else:
+            self.wrap_widths.pop(index, None)
         content = _measured(node_id, "width", size.width), _measured(node_id, "height", size.height)
         if size.drawn is None:
             return content, content

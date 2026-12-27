@@ -220,11 +220,13 @@ for overflow in report.frame_overflows:
 - Entries are exact, so an excess of 1 px is possible. Ignore small ones if that suits your use.
 - `icon`, `qrcode` and `line` are drawn around the middle of their frame. They have an entry when they are larger than
   it. `polygon` counts from the corner of its frame to its furthest point on the right and below. The other shapes
-  are drawn to fit their frame.
+  generally fit their frame. A circle includes both ends of its diameter, so a radius of 40 covers 81 pixels.
+  Arcs count only the part drawn. A line whose endpoints coincide counts as one pixel.
 
 When the library cannot know what is drawn, it gives no entry:
 
 - Elements that the renderer refuses.
+- Partial arcs whose bounding square exceeds four million pixels, to limit memory use.
 - Icons from a set that you pass to the renderer, unless their frame starts at or beyond the edge of the container.
   Then they are lost for sure, but not how much of them, so `required` ends at the first pixel of that frame. It is
   the least that is needed.
@@ -548,7 +550,8 @@ Set `exact_layout: true` on a `text` or `multiline` child to measure it exactly 
 in `value` are kept, color markup wraps like other text, and the box includes the stroke. The emitted element carries
 `exact_layout`, so the renderer lays out the same lines. A `text` also carries its `max_width` and its `max_lines`
 (from `clamp`, or from `max_lines` without a `clamp`), which do not apply to `multiline`. An empty, invalid, zero or
-negative number of lines means no limit.
+negative number of lines means no limit. With multiple lines, a negative `offset_y` or a `spacing` that moves
+the next baseline above the previous one raises `LayoutError`.
 
 This needs an odl-renderer whose `measure_text()` has the `exact_layout` option, which 0.5.19 does not have yet. With an
 older one, `layout()` raises a `LayoutError` that says so. Text without the option is laid out as before.
@@ -663,6 +666,10 @@ result.boxes["history"]  # Box(x=8, y=32, w=184, h=80)
 
 A child that leaves both its cell and the grid gives an entry for each. Overflow never moves, cuts or drops a node. Positions can be negative, because centered children that do not fit hang
 out on both sides. Nodes that share an edge share its pixel, so equal children can differ by one pixel.
+
+When rounding changes the width available for wrapping, `TextMeasurer.measure` uses the distance between the
+rounded edges in a second layout pass. If that changes the widths again and text still disagrees with its frame,
+the engine restores the original layout in a final pass. Each pass has the same work limit.
 
 `measure(leaf, constraints)` returns the size of a leaf. `constraints` holds the known `width` and `height`, or `None`,
 and the space per axis: pixels or a `ContentSize`. It is called several times per leaf, finally with the size of the
