@@ -26,8 +26,13 @@ One [payload](docs/examples/dashboard.yaml), two displays. Nothing in it is posi
 the text shrinks, the calendar wraps into narrower columns and reports what didn't fit. It also renders at
 [1972 × 1404](docs/screenshots/dashboard_1972x1404.png) and [1200 × 1600](docs/screenshots/dashboard_1200x1600.png).
 
-The [Lean Taffy specification](LAYOUT.md) and [engine backlog](LAYOUT_BACKLOG.md)
-describe proposed additions. The examples below use the existing engine.
+See the [layout guide](docs/layout-guide.md) for YAML examples, a property reference and help choosing
+between positioned ODL and automatic geometry. The [ODL and CSS comparison](docs/css-comparison.md)
+maps the syntax and shows seven cases where the same layout measures differently in Chrome.
+[Layout issues](docs/layout-issues.md) tracks sizing bugs and investigations with reproducible examples.
+The [CSS recommendations](docs/css-recommendations.md) explain proposed features and design priorities.
+See the [Lean Taffy specification](LAYOUT.md) for the design and the [engine backlog](LAYOUT_BACKLOG.md)
+for deferred work.
 
 ## Features
 
